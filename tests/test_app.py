@@ -226,14 +226,17 @@ class ClockTests(unittest.TestCase):
     def test_morning_persists_weather_deadline_and_state_has_server_clock(self):
         self.app.MORNING_AUTOMATION = 'automation.morning'
         before = time.time()
+        tapped = before - 2
         with patch.object(self.app, 'ha', return_value={}):
-            response = self.client.post('/api/morning').json()
+            response = self.client.post('/api/morning', params={'tapped_at': tapped}).json()
         saved = self.app.load_state()
         self.assertGreaterEqual(saved['morning_weather_until'], before + 119)
         self.assertEqual(response['morning_weather_until'], saved['morning_weather_until'])
         state = self.client.get('/api/state').json()
         self.assertAlmostEqual(state['server_now'], time.time(), delta=2)
         self.assertEqual(state['morning_weather_until'], saved['morning_weather_until'])
+        self.assertEqual(response['morning_weather_start'], tapped)
+        self.assertEqual(state['morning_weather_start'], tapped)
 
     def test_automatic_morning_does_not_persist_a_weather_deadline(self):
         self.app.MORNING_AUTOMATION = 'automation.morning'

@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from pathlib import Path
 import unittest
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 try:
     from playwright.sync_api import sync_playwright
@@ -43,7 +43,7 @@ class BrowserTests(unittest.TestCase):
     def setUp(self):
         self.context = self.browser.new_context(viewport={"width": 800, "height": 360},
                                                 timezone_id=TIMEZONE,
-                                                has_touch=self._testMethodName in {"test_weather_dismissal_does_not_click_underlying_widget", "test_weather_full_day_scroll_preserves_tap_and_header"})
+                                                has_touch=self._testMethodName in {"test_weather_dismissal_does_not_click_underlying_widget", "test_weather_full_day_scroll_preserves_tap_and_header", "test_light_control_has_same_geometry_on_both_pages"})
         self.addCleanup(self.context.close)
         self.page = self.context.new_page()
         self.page.set_default_timeout(5000)
@@ -106,16 +106,24 @@ class BrowserTests(unittest.TestCase):
         url = urlparse(route.request.url)
         path = url.path
         if route.request.method == "POST":
-            self.posts.append(path + ('?' + url.query if url.query else ''))
+            params = parse_qs(url.query)
+            self.posts.append(path + ('?automatic=true' if params.get('automatic') == ['true'] else ''))
             if self.fail_posts:
                 route.fulfill(status=503, json={"detail": "Home Assistant unavailable"})
+            elif path == '/api/room/toggle':
+                target = 'off' if self.state['room']['state'] == 'on' else 'on'
+                self.state['room']['state'] = target
+                route.fulfill(json={'accepted': True, 'requested_state': target})
             else:
                 if path in ('/api/morning', '/api/night'):
                     self.state[path.removeprefix('/api/') + '_done'] = True
                 if path == '/api/morning':
-                    self.state['morning_weather_until'] = 0 if url.query == 'automatic=true' else self.now().timestamp() + 120
+                    automatic = params.get('automatic') == ['true']
+                    self.state['morning_weather_until'] = 0 if automatic else self.now().timestamp() + 120
+                    self.state['morning_weather_start'] = 0 if automatic else float(params['tapped_at'][0])
                 route.fulfill(json={"ok": True,
-                                    "morning_weather_until": self.state['morning_weather_until']})
+                                    "morning_weather_until": self.state['morning_weather_until'],
+                                    "morning_weather_start": self.state.get('morning_weather_start', 0)})
         elif path == "/api/state":
             self.state_requests += 1
             self.state['server_now'] = self.now().timestamp()
@@ -125,7 +133,7 @@ class BrowserTests(unittest.TestCase):
                 route.fulfill(json=self.state)
         elif path == "/api/weather":
             now = self.now()
-            route.fulfill(json={"forecast": [{"temperature":78,"templow":56,"condition":"partlycloudy"}], "hourly": [
+            route.fulfill(json={"forecast": [{"datetime":now.isoformat(),"temperature":78,"templow":56,"condition":"partlycloudy"}], "hourly": [
                 {"datetime": (now + timedelta(hours=hour)).isoformat(), "temperature": 72-hour,
                  "condition": "clear", "precipitation_probability": hour * 5}
                 for hour in range(8)]})
@@ -273,7 +281,7 @@ class BrowserTests(unittest.TestCase):
 
     def test_clock_scheduler_survives_one_failed_tick(self):
         # Advance scheduled callbacks, not a wall-clock sleep on a loaded host.
-        self.page.clock.install(time=BASELINE)
+        self.page.clock.install(time=BASELINE - timedelta(minutes=1))
         self.page.clock.pause_at(BASELINE)
         self.page.evaluate('''() => {
             window.clockTickCalls = 0;
@@ -395,7 +403,7 @@ class BrowserTests(unittest.TestCase):
         output = Path(os.environ.get('ROOM_CLOCK_SCREENSHOTS', '/tmp/room-clock-weather-redesign'))
         output.mkdir(parents=True, exist_ok=True)
         self.page.evaluate('''() => {clock=()=>{};paintTime('8:08',null,false);
-            data.weather_forecast=[{temperature:78,templow:56,condition:'partlycloudy'}];
+            data.weather_forecast=[{datetime:serverNow().toISOString(),temperature:78,templow:56,condition:'partlycloudy'}];
         }''')
         for width,height in [(800,360),(390,844),(640,320)]:
             self.page.set_viewport_size({'width':width,'height':height})
@@ -576,11 +584,28 @@ class BrowserTests(unittest.TestCase):
         self.assertNotEqual(result['lightBottom'], 'auto')
 
     def test_light_control_has_same_geometry_on_both_pages(self):
-        clock = self.page.locator('#light').bounding_box()
-        self.go_to_page('widgets')
-        widgets = self.page.locator('#light').bounding_box()
-        for key in ('x', 'y', 'width', 'height'):
-            self.assertAlmostEqual(clock[key], widgets[key], delta=0.5, msg=key)
+        light = self.page.locator('#light')
+        for width, height in [(845, 390), (640, 320), (390, 844)]:
+            self.page.set_viewport_size({'width': width, 'height': height})
+            clock = light.bounding_box()
+            self.assertEqual((clock['width'], clock['height']), (120, 54))
+            self.assertAlmostEqual(clock['x'] + clock['width'] / 2, width / 2, delta=0.5)
+            for index in (1, 0):
+                self.page.evaluate('(i)=>{activatePage(i);fitTime()}', index)
+                self.assertEqual(light.bounding_box(), clock)
+                selector = '.page:not([inert]) ' + ('.time-face' if index == 1 else '#rail')
+                other = self.page.locator(selector).bounding_box()
+                self.assertLessEqual(other['y'] + other['height'], clock['y'])
+            self.page.evaluate('activatePage(1)')
+        self.assertEqual(light.inner_text().strip(), 'Light')
+        for index, state in [(1, 'on'), (0, 'off')]:
+            self.page.evaluate('(i)=>activatePage(i)', index)
+            box = light.bounding_box()
+            # This point is outside the drawn pill but inside its touch target.
+            self.page.touchscreen.tap(box['x'] + 3, box['y'] + box['height'] / 2)
+            self.page.wait_for_function('(expected)=>pendingExpected===null && data.room.state===expected', arg=state)
+            self.assertEqual(light.get_attribute('aria-pressed'), 'true' if state == 'on' else 'false')
+        self.assertEqual(self.posts, ['/api/room/toggle', '/api/room/toggle'])
 
     def test_welcome_without_name_has_clean_punctuation(self):
         self.state['user_name'] = ''

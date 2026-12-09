@@ -50,6 +50,7 @@ def fresh_state():
         "morning_done": False,
         "night_done": False,
         "morning_weather_until": 0,
+        "morning_weather_start": 0,
         "morning_inflight": False,
         "night_inflight": False,
     }
@@ -176,6 +177,7 @@ def dashboard_state():
         "morning_done": s["morning_done"],
         "night_done": s["night_done"],
         "morning_weather_until": s.get("morning_weather_until", 0),
+        "morning_weather_start": s.get("morning_weather_start", 0),
         "user_name": USER_NAME,
         "entities": ENTITIES,
         "morning_automation_configured": bool(MORNING_AUTOMATION),
@@ -222,14 +224,16 @@ def toggle_room():
     ha(f"/api/services/switch/{service}", "POST", {"entity_id": ENTITIES["room_switch"]})
     return {"accepted": True, "requested_state": expected, "state": current}
 
-def run_automation(entity, key, *, automatic=False):
+def run_automation(entity, key, *, automatic=False, tapped_at=None):
     if not entity: raise HTTPException(409, f"{key} automation placeholder is not configured yet")
+    received = time.time()
+    weather_start = tapped_at if tapped_at is not None and abs(received - tapped_at) <= 60 else received
     # Serialize the check, HA call, and persistence so double taps and concurrent
     # requests cannot trigger the same routine twice in one daily cycle.
     with STATE_LOCK:
         s = reset_daily(load_state())
         if s.get(key + "_done"):
-            return {"ok": True, "triggered": entity, "already_done": True, "morning_weather_until": s.get("morning_weather_until", 0)}
+            return {"ok": True, "triggered": entity, "already_done": True, "morning_weather_until": s.get("morning_weather_until", 0), "morning_weather_start": s.get("morning_weather_start", 0)}
         # A persisted marker may precede or follow HA acceptance. Never guess
         # completion or resend a side effect whose outcome is unknown.
         if s.get(key + "_inflight"):
@@ -250,15 +254,16 @@ def run_automation(entity, key, *, automatic=False):
         s[key + "_inflight"] = False
         if key == "morning":
             s["morning_weather_until"] = 0 if automatic else time.time() + 120
+            s["morning_weather_start"] = 0 if automatic else weather_start
         try:
             save_state(s)
         except HTTPException as exc:
             raise HTTPException(503, f"The {key} routine outcome is unknown; completion could not be saved") from exc
-    return {"ok": True, "triggered": entity, "already_done": False, "morning_weather_until": s.get("morning_weather_until", 0)}
+    return {"ok": True, "triggered": entity, "already_done": False, "morning_weather_until": s.get("morning_weather_until", 0), "morning_weather_start": s.get("morning_weather_start", 0)}
 
 @app.post("/api/morning")
-def morning(automatic: bool = False):
-    return run_automation(MORNING_AUTOMATION, "morning", automatic=automatic)
+def morning(automatic: bool = False, tapped_at: float | None = None):
+    return run_automation(MORNING_AUTOMATION, "morning", automatic=automatic, tapped_at=tapped_at)
 @app.post("/api/night")
 def night(): return run_automation(NIGHT_AUTOMATION, "night")
 @app.get("/manifest.webmanifest")

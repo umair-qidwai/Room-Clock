@@ -1,0 +1,46 @@
+const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
+const source = fs.readFileSync('static/index.html','utf8').match(/<script>([\s\S]*?)<\/script>/)[1];
+new vm.Script(source);
+const hour = 3600000, midnight = Date.parse('2026-12-09T05:00:00Z'), tap = midnight + 8 * hour;
+const storage = new Map();
+const context = vm.createContext({Date, Intl, Map, Math, Number, data:{timezone:'America/New_York'},
+  FORECAST_STORAGE:'weather',localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},
+  MORNING_WEATHER_MS:120000, morningWeatherExpires:tap+130000, morningWeatherStart:tap,
+  serverNow:()=>new Date(tap+60000)});
+vm.runInContext(source.slice(source.indexOf('const esc='),source.indexOf('function serverNow')),context);
+const check = expr => vm.runInContext(expr,context);
+const hours = Array.from({length:48},(_,i)=>({datetime:new Date(midnight+i*hour).toISOString(),temperature:i<8?20:50,condition:i===5||i===20?'rainy':i===9?'sunny':'partlycloudy'}));
+context.data.weather = {state:'rainy', attributes:{temperature:67,temperature_unit:'°F'}};
+const today = {datetime:new Date(midnight+12*hour).toISOString(),temperature:62,templow:18,condition:'rainy'};
+context.data.weather_forecast = [{...today,datetime:new Date(midnight+36*hour).toISOString(),temperature:90,templow:60},today];
+context.data.weather_hourly = hours;
+assert.equal(check('widgetForecast().temp'),40,'Use every hour in the local day, including nighttime, not the current temperature or midpoint');
+assert.equal(check('widgetForecast().high'),62);
+assert.equal(check('widgetForecast().low'),18);
+assert.equal(check('widgetForecast().condition'),'partlycloudy','Ignore rain before the tap and at the excluded 12-hour boundary');
+hours[19].condition='pouring';
+assert.equal(check('widgetForecast().condition'),'rainy','A rain hour inside the window overrides the majority');
+const card = check('summaryCard()');
+assert.match(card,/40°/);
+assert.match(card,/<div class="label">Today · °F<\/div>/);
+assert.doesNotMatch(card,/summary-condition/);
+context.data.weather_hourly = hours.slice(8);
+assert.equal(check('widgetForecast().temp'),40,'Fall back to the midpoint of daily high and low with incomplete coverage');
+today.temperature=58;
+assert.equal(check('widgetForecast().temp'),38,'Use midpoint, not the mean of an incomplete daytime-only forecast');
+assert.equal(check('widgetForecast().condition'),'rainy');
+context.latest = hours;
+check('rememberForecastHours(latest)');
+context.latest = hours.slice(8);
+check('delete data.forecast_temperatures;rememberForecastHours(latest)');
+assert.equal(check('widgetForecast().temp'),40,'Keep earlier forecast hours across reload');
+assert.equal(check('widgetForecast().complete'),true);
+context.latest = [{...hours[8],temperature:74}];
+context.data.weather_hourly = context.latest;
+context.localStorage.getItem=()=>{throw Error('unavailable')};
+context.localStorage.setItem=context.localStorage.getItem;
+check('rememberForecastHours(latest)');
+assert.equal(check('widgetForecast().temp'),41,'Fresh forecasts replace the same cached hour');
+assert.equal(check("forecastCondition([{datetime:new Date(morningWeatherStart).toISOString(),condition:'clear-night'}],morningWeatherStart)"),'clear-night');
+assert.equal(check('forecastCondition([{...data.weather_hourly[0],condition:"rainy"}],morningWeatherStart)'), 'rainy','The exact tap boundary remains included despite a delayed acknowledgment');
+console.log('Day forecast average, partial-day fallback, 12-hour weather risk and clean widget: PASS');

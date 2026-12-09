@@ -226,7 +226,7 @@ tests.weatherParity = async () => {
     $:sel=>sel.includes('hourly-grid')?grid:overlay,hourlyWeatherCard:()=>'<div class="hourly-grid">forecast</div>',
     saveFlow:(...args)=>saved.push(args),serverNow:()=>new Date(1000),dismissWeather(){},finishMorningWeather(){}});
   vm.runInContext('const MORNING_WEATHER_MS=120000;',c);
-  vm.runInContext('let manualIndex=null;',c);
+  vm.runInContext('let manualIndex=null,morningWeatherStart=0;',c);
   vm.runInContext("flowShownDate='yesterday'",c);
   vm.runInContext('openHourlyWeather()',c);const manual=overlay.innerHTML;
   assert.equal(vm.runInContext('flowShownDate',c),null,'A manual view must not inherit a prior welcome date');
@@ -237,7 +237,7 @@ tests.weatherParity = async () => {
   assert.equal(vm.runInContext('flowKind',c),null,'Morning should not open the hourly overlay');
   vm.runInContext('openDaySummary()',c);
   assert.equal(overlay.innerHTML,manual,'Both entry paths use identical weather layout');
-  assert.deepEqual(saved.at(-1),['weather',31000]);
+  assert.deepEqual(saved.at(-1),['weather',31000,-89000]);
   assert.equal(c.timers.at(-1).ms,30000);
 };
 tests.noonReload = async () => {

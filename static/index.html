@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#000"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg" type="image/svg+xml"><title>Room Clock</title><style>
 @font-face{font-family:ReferenceClock;src:url('/oswald-clock.ttf') format('truetype');font-weight:800;font-style:normal;font-display:swap}
-:root{color-scheme:dark;--sage:#687175;--muted:#60696c;--white:#788184;--line:#252b2d}
+:root{color-scheme:dark;--sage:#687175;--muted:#60696c;--white:#788184;--line:#252b2d;--light-offset:max(5px,env(safe-area-inset-bottom));--light-height:54px;--light-lane:calc(var(--light-offset) + var(--light-height) + 3px)}
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000000;color:var(--white);font-family:Arial,Helvetica,sans-serif}button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}button:focus-visible{outline:2px solid var(--sage);outline-offset:4px}
 .app{height:100%;height:100dvh;display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,33%);gap:clamp(18px,3vw,52px);padding:clamp(16px,3vw,48px);padding-bottom:70px;align-items:center;background:#000000}
 .clock-pane{min-width:0;height:100%;display:flex;flex-direction:column;gap:6px;position:relative}
@@ -19,7 +19,6 @@
 .summary-card .label{color:#91a0a8;font-size:11px;letter-spacing:.16em}
 .summary-current{display:flex;align-items:center;justify-content:center;gap:14px}
 .summary-temp{font-size:58px;line-height:1.15;letter-spacing:-.055em;font-weight:500;color:#c0cbd0;font-variant-numeric:tabular-nums}
-.summary-condition{font-size:13px;line-height:1.4;color:#91a0a8}
 .weather-range{display:flex;align-items:center;justify-content:center;gap:26px;font-variant-numeric:tabular-nums}
 .weather-range>div{display:flex;flex-direction:column;gap:3px;align-items:flex-start}
 .weather-range span{font-size:11px;line-height:1.4;letter-spacing:.14em;text-transform:uppercase;color:#899ba5}
@@ -30,11 +29,13 @@
 .card-heading{flex:none}.label{color:var(--muted);font-size:9px;letter-spacing:.18em;text-transform:uppercase}h2{font-size:clamp(20px,2.2vw,30px);font-weight:400;letter-spacing:-.025em;margin:5px 0 0}
 .rings{flex:1;min-height:0;width:100%;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:12px 8px}.ring{min-height:0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px}.ring-gauge{width:var(--gauge-size,80px);height:var(--gauge-size,80px);position:relative;flex:none}.ring svg{display:block;width:100%;height:100%;transform:rotate(-90deg);overflow:visible}.track{fill:none;stroke:#252b2d;stroke-width:2}.progress{fill:none;stroke:#687175;stroke-width:2.3;stroke-linecap:round;transition:stroke-dashoffset .6s ease}.ring-value{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:1px;font-size:calc(var(--gauge-size,80px)*.235);line-height:1.2;font-weight:400;font-variant-numeric:tabular-nums;white-space:nowrap}.ring-value small{font-size:.48em;color:var(--muted)}.ring-name{font-size:10px;line-height:1.2;color:#687175;white-space:nowrap;letter-spacing:.025em}
 .dots{grid-column:2;grid-row:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}.dot{width:3px;height:5px;background:#333b3e;border-radius:6px}.dot.active{height:18px;background:var(--sage)}
-.light-toggle{position:fixed;bottom:max(12px,env(safe-area-inset-bottom));right:0;top:auto;width:28px;height:28px;z-index:5;display:grid;place-items:center;border-radius:10px;background:#0c1011;border:1px solid #30383b;color:#747e82}.light-toggle svg{width:16px;height:16px}.light-toggle.on{background:#687175;color:#080b0c;border-color:#687175}.light-toggle.unknown{opacity:.45}.light-toggle.error{color:#858d90;border-color:#687175}
-.sub,.weather-meta{font-size:13px;color:#687175;line-height:1.5}.weather-line{display:flex;align-items:center;justify-content:center;gap:12px}.weather-icon{font-size:34px}.weather-temp{font-size:32px}.usage-heading{margin:0;font-size:clamp(22px,2.5vw,30px);font-weight:500;letter-spacing:.02em}.action{min-height:76px;font-size:17px;flex-shrink:0;box-shadow:none;transition:background .15s,transform .15s;max-width:280px;width:100%;border:1px solid #747e82;border-radius:28px;background:#687175;color:#080b0c;padding:12px 15px;font-weight:600}.action:active:not(:disabled){transform:scale(.98);background:#747e82}.action:disabled{opacity:.4;cursor:default}.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#747e82;color:#080b0c;border-radius:12px;padding:10px 16px;font-size:12px;opacity:0;pointer-events:none;z-index:6}.toast.show{opacity:1}
+.light-toggle{position:fixed;bottom:var(--light-offset);left:50%;transform:translateX(-50%);width:120px;height:var(--light-height);z-index:5;display:flex;align-items:center;justify-content:center;gap:8px;isolation:isolate;touch-action:manipulation;padding:0;border:0;border-radius:26px;background:transparent;color:#8a969c;font-size:14px;font-weight:600;letter-spacing:.02em}
+.light-toggle::before{content:"";position:absolute;inset:6px;z-index:-1;border:1px solid #354046;border-radius:24px;background:#101619}
+.light-toggle svg{width:23px;height:23px}.light-toggle.on{color:#e2c184}.light-toggle.on::before{background:#231e16;border-color:#625032}.light-toggle.unknown{opacity:.45}.light-toggle.error{color:#858d90}.light-toggle.error::before{border-color:#687175}
+.sub,.weather-meta{font-size:13px;color:#687175;line-height:1.5}.weather-line{display:flex;align-items:center;justify-content:center;gap:12px}.weather-icon{font-size:34px}.weather-temp{font-size:32px}.usage-heading{margin:0;font-size:clamp(22px,2.5vw,30px);font-weight:500;letter-spacing:.02em}.action{min-height:76px;font-size:17px;flex-shrink:0;box-shadow:none;transition:background .15s,transform .15s;max-width:280px;width:100%;border:1px solid #747e82;border-radius:28px;background:#687175;color:#080b0c;padding:12px 15px;font-weight:600}.action:active:not(:disabled){transform:scale(.98);background:#747e82}.action:disabled{opacity:.4;cursor:default}.toast{position:fixed;bottom:calc(var(--light-lane) + 6px);left:50%;transform:translateX(-50%);background:#747e82;color:#080b0c;border-radius:12px;padding:10px 16px;font-size:12px;opacity:0;pointer-events:none;z-index:6}.toast.show{opacity:1}
 .drag-card{transition:none}.settling{transition:transform .24s ease,opacity .24s ease}.widget-enter-up,.widget-enter-down{animation:widgetFade .25s ease}.widget-exit-up,.widget-exit-down{opacity:0;transition:opacity .15s}
 @keyframes widgetFade{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
-@media(orientation:landscape) and (max-height:500px){.app{padding:8px 12px 54px;gap:14px;grid-template-columns:minmax(0,1fr) minmax(216px,29%)}.card{padding:12px;gap:8px;border-radius:18px}.rings{gap:7px}.widgets{gap:5px;grid-template-rows:22px minmax(0,1fr)}h2{font-size:20px}.ring-name{font-size:9px}.light-toggle{width:28px;height:28px;bottom:12px}}
+@media(orientation:landscape) and (max-height:500px){.app{padding:8px 12px 54px;gap:14px;grid-template-columns:minmax(0,1fr) minmax(216px,29%)}.card{padding:12px;gap:8px;border-radius:18px}.rings{gap:7px}.widgets{gap:5px;grid-template-rows:22px minmax(0,1fr)}h2{font-size:20px}.ring-name{font-size:9px}}
 @media(orientation:portrait){.app{grid-template-columns:1fr;grid-template-rows:minmax(0,.95fr) minmax(0,1fr);gap:18px;padding:24px 20px 70px}.widgets{width:100%;height:100%;max-width:480px;justify-self:center}.clock-pane{width:100%}.card{gap:10px;padding:14px}.rings{gap:8px}.rail-title{font-size:8px}}
 /* Both pages keep their own stable layout while being dragged. Only the clock
    pane owns page gestures; the widget rail and fixed controls are independent. */
@@ -42,17 +43,14 @@
 .page{position:absolute;inset:0;visibility:hidden;pointer-events:none}
 .page:not([inert]),.page.preview{visibility:visible}
 .page:not([inert]){pointer-events:auto}
-.app.clock-only{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);padding:8px 12px}
-.app{padding:8px 0 62px;gap:12px}.app.clock-only{padding:8px 0 0}.widgets{height:100%;max-width:none}
-/* On the full-screen face the light lives in the date header, not the ink area.
-   The widget page keeps its separate bottom control lane. */
-.clock-mode .light-toggle{top:auto;bottom:max(12px,env(safe-area-inset-bottom));right:0;width:28px;height:28px;border-radius:10px}.clock-mode .light-toggle svg{width:16px;height:16px}
+.app.clock-only{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+.app{padding:8px 0 var(--light-lane);gap:12px}.widgets{height:100%;max-width:none}
 .clock-only .date{padding:0 48px;min-height:34px}
 .clock-pane{touch-action:pan-x;user-select:none;cursor:grab}
 .clock-pane:focus-visible{outline:1px solid var(--line);outline-offset:2px}
 #pages.dragging .clock-pane{cursor:grabbing}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-.action,.light-toggle.on,.toast{background:#182023;color:#788184;border-color:#475155}.action:active:not(:disabled){background:#252e32}.weather-icon{filter:grayscale(1) brightness(.45)}
+.action,.toast{background:#182023;color:#788184;border-color:#475155}.action:active:not(:disabled){background:#252e32}.weather-icon{filter:grayscale(1) brightness(.45)}
 .flow-overlay{position:fixed;inset:0;z-index:20;display:none;overflow:hidden;background:#000;color:#7d8588;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .flow-overlay.visible{display:block}.flow-overlay.visible .flow-surface{animation:flowFade .6s ease both}.flow-overlay.busy{cursor:wait;pointer-events:none}
 .flow-surface{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:clamp(28px,7vw,84px);text-align:center;isolation:isolate}
@@ -102,9 +100,11 @@
  .hour-card .temp{font-size:clamp(36px,12.23vh,44px)}.summary-card{gap:8px;padding:14px}
  .summary-temp{font-size:52px}.summary-card .weather-range{padding-top:10px}
 }
-</style></head><body class="clock-mode"><button class="light-toggle unknown" id="light" aria-label="Room light state loading" aria-busy="true" aria-pressed="mixed" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 18h6M10 21h4M8.5 14.5C7.55 13.62 7 12.25 7 10.75A5 5 0 0 1 17 10.75c0 1.5-.55 2.87-1.5 3.75-.72.67-1.05 1.1-1.2 1.5h-4.6c-.15-.4-.48-.83-1.2-1.5Z"/><path d="M12 2v2M4.93 4.93l1.42 1.42M2 12h2M19.07 4.93l-1.42 1.42M20 12h2"/></svg></button><main id="pages" aria-label="Clock pages"><div class="app page" data-page="widgets" inert aria-hidden="true"><section class="clock-pane" tabindex="0" aria-label="Clock. Swipe up or down for clock only."><div id="date" class="date">Loading…</div><div class="clock-row"><div id="time" class="time">--:--</div></div></section><aside class="widgets"><div class="rail-title">Widgets</div><div id="rail" class="rail"></div><div id="dots" class="dots" aria-label="Widget pages"></div></aside></div><div class="app page clock-only" data-page="clock"><section class="clock-pane" tabindex="0" aria-label="Clock. Swipe up or down for widgets."><div class="date">Loading…</div><div class="clock-row"><div class="time">--:--</div></div></section></div></main><div id="flow-overlay" class="flow-overlay" data-flow="" role="button" tabindex="-1" aria-live="polite"></div><div id="toast" class="toast"></div><script>
+</style></head><body class="clock-mode"><button class="light-toggle unknown" id="light" aria-label="Room light state loading" aria-busy="true" aria-pressed="mixed" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 18h6M10 21h4M8.5 14.5C7.55 13.62 7 12.25 7 10.75A5 5 0 0 1 17 10.75c0 1.5-.55 2.87-1.5 3.75-.72.67-1.05 1.1-1.2 1.5h-4.6c-.15-.4-.48-.83-1.2-1.5Z"/><path d="M12 2v2M4.93 4.93l1.42 1.42M2 12h2M19.07 4.93l-1.42 1.42M20 12h2"/></svg><span aria-hidden="true">Light</span></button><main id="pages" aria-label="Clock pages"><div class="app page" data-page="widgets" inert aria-hidden="true"><section class="clock-pane" tabindex="0" aria-label="Clock. Swipe up or down for clock only."><div id="date" class="date">Loading…</div><div class="clock-row"><div id="time" class="time">--:--</div></div></section><aside class="widgets"><div class="rail-title">Widgets</div><div id="rail" class="rail"></div><div id="dots" class="dots" aria-label="Widget pages"></div></aside></div><div class="app page clock-only" data-page="clock"><section class="clock-pane" tabindex="0" aria-label="Clock. Swipe up or down for widgets."><div class="date">Loading…</div><div class="clock-row"><div class="time">--:--</div></div></section></div></main><div id="flow-overlay" class="flow-overlay" data-flow="" role="button" tabindex="-1" aria-live="polite"></div><div id="toast" class="toast"></div><script>
 const $=s=>document.querySelector(s);let data={morning_done:false,night_done:false,usage:{codex:{},claude:{}}},lastMinute=null,manualUntil=0,manualIndex=null,toastTimer,widgetTransitionTimer=null,widgetBusy=false,suppressWidgetClick=false,lastWidgetRefresh=0,lastWeatherFetch=0,wakeLock=null,flowKind=null,flowBusy=false,morningWeatherTimer=null,morningWeatherExpires=0,hourlyWeatherExpires=0,serverClockOffset=0,refreshInFlight=false,flowReconciledDate=null,flowMutation=0,scheduledFlowSuppressedDate=null;
 const FLOW_STORAGE='room-clock-flow-v1',MORNING_WEATHER_MS=120000,ISHA_OFFSET_MS=20*60*1000,REQUEST_TIMEOUT_MS=15000;
+const FORECAST_STORAGE='room-clock-forecast-hours-v1';
+let morningWeatherStart=0;
 // One deadline covers connection, response and JSON body. Never retry POST here.
 async function requestJSON(url,options,timeout=REQUEST_TIMEOUT_MS){
   const controller=new AbortController();let timer;
@@ -127,7 +127,7 @@ function formatHour(value){let t=Date.parse(value||'');if(!Number.isFinite(t))re
 function weatherSymbol(condition){
   const c=String(condition||'').toLowerCase();
   const cloud='<path d="M7 18a4 4 0 1 1 .8-7.9 5.5 5.5 0 0 1 10.6 1.4A3.3 3.3 0 1 1 18 18Z"/>';
-  let shape=c.includes('thunder')?cloud+'<path d="m13 16-3 5h4l-2 4"/>':c.includes('rain')||c.includes('drizzle')?cloud+'<path d="m8 21-1 2m6-2-1 2m6-2-1 2"/>':c.includes('snow')?'<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9 5l3 3 3-3M9 19l3-3 3 3"/>':c.includes('fog')?cloud+'<path d="M5 21h14M8 24h8"/>':c.includes('cloud')?cloud:c.includes('night')?'<path d="M19 16A8 8 0 0 1 8 5a8 8 0 1 0 11 11Z"/>':'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>';
+  const shape=c==='unknown'?'<path d="M8 13h10"/>':/thunder|lightning/.test(c)?cloud+'<path d="m13 16-3 5h4l-2 4"/>':/rain|drizzle|pouring/.test(c)?cloud+'<path d="m8 21-1 2m6-2-1 2m6-2-1 2"/>':c.includes('snow')?'<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9 5l3 3 3-3M9 19l3-3 3 3"/>':c.includes('fog')?cloud+'<path d="M5 21h14M8 24h8"/>':c.includes('partlycloud')?'<path d="M5 12a5 5 0 1 1 8-5M8 1v2M2 5l2 1m12-4-2 2"/>'+cloud:c.includes('cloud')?cloud:c.includes('night')?'<path d="M19 16A8 8 0 0 1 8 5a8 8 0 1 0 11 11Z"/>':'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>';
   return `<svg class="weather-symbol" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shape}</svg>`;
 }
 function weatherRange(s){return `<div class="weather-range"><div><span>High</span><strong>${esc(s.high)}°</strong></div><div><span>Low</span><strong>${esc(s.low)}°</strong></div></div>`}
@@ -137,7 +137,50 @@ function hourlyWeatherCard(){
   return `<header class="hourly-header"><div class="hourly-current">${weatherSymbol(data.weather?.state||s.condition)}<div><div class="label">Today · ${esc(s.unit)}</div><h1>${esc(s.temp)}°</h1></div></div>${weatherRange(s)}</header><div class="hourly-grid${items.length?'':' no-hours'}" style="--hour-count:${Math.min(items.length,innerHeight>innerWidth?4:Math.max(4,Math.min(8,Math.floor((innerWidth-48)/112))))||1}">${items.length?items.map((item,index)=>`<div class="hour-card"${innerHeight>innerWidth?` style="grid-column:${Math.floor(index/4)*2+index%2+1};grid-row:${Math.floor(index%4/2)+1}"`:''}><div class="hour">${esc(formatHour(item.datetime||item.time))}</div>${weatherSymbol(item.condition)}<div class="temp">${esc(item.temperature??item.templow??'-')}°</div><div class="condition">${esc(conditionLabel(item.condition))}</div><div class="rain">${item.precipitation_probability==null?'':esc(item.precipitation_probability)+'% rain'}</div></div>`).join(''):`<div class="hourly-empty">${weatherSymbol(s.condition)}<div>${esc(conditionLabel(s.condition))}<br><small>Hourly forecast unavailable</small></div></div>`}</div>`;
 }
 function daySummary(){let w=data.weather||{},a=w.attributes||{},f=forecastItems()[0]||{},unit=a.temperature_unit||'°F',temp=a.temperature??f.temperature??'-',high=f.temperature??a.temperature??'-',low=f.templow??'-',condition=f.condition||w.state||'Current conditions',rain=f.precipitation_probability;return{unit,temp,high,low,condition,rain}}
-function summaryCard(){const s=daySummary();return `<button class="card summary-card" data-summary-open aria-label="Open today's hourly weather"><div class="label">Today · ${esc(s.unit)}</div><div class="summary-current">${weatherSymbol(data.weather?.state||s.condition)}<div class="summary-temp">${esc(s.temp)}°</div></div><div class="summary-condition">${esc(conditionLabel(data.weather?.state||s.condition))}</div>${weatherRange(s)}</button>`}
+function forecastDayBounds(now){
+  const [y,m,d]=localDateKey(now).split('-').map(Number);
+  return [zonedTime(new Date(Date.UTC(y,m-1,d,12)).toISOString().slice(0,10),0).getTime(),
+    zonedTime(new Date(Date.UTC(y,m-1,d+1,12)).toISOString().slice(0,10),0).getTime()];
+}
+function rememberForecastHours(latest){
+  const [start]=forecastDayBounds(serverNow()),hours=new Map();
+  let saved=[];
+  try{saved=JSON.parse(localStorage.getItem(FORECAST_STORAGE)||'[]')}catch(error){}
+  const keep=(at,temp)=>{if(Number.isFinite(at)&&at>=start&&at<start+72*3600000&&Number.isFinite(temp))hours.set(at,temp)};
+  for(const item of [...(Array.isArray(saved)?saved:[]),...(data.forecast_temperatures||[])])if(Array.isArray(item))keep(...item);
+  for(const item of latest)if(item)keep(Date.parse(item.datetime||item.time||''),item.temperature);
+  data.forecast_temperatures=[...hours];
+  try{localStorage.setItem(FORECAST_STORAGE,JSON.stringify(data.forecast_temperatures))}catch(error){}
+}
+function forecastCondition(hours,start){
+  const counts=new Map(),priority=['lightning','rainy','snowy'];
+  let clearNight=false;
+  for(const item of hours){
+    const at=Date.parse(item.datetime||item.time||'');
+    if(!(at>=start&&at<start+12*3600000))continue;
+    const c=String(item.condition||'').toLowerCase();
+    if(c==='clear-night')clearNight=true;
+    const group=/thunder|lightning/.test(c)?'lightning':/rain|pouring|drizzle/.test(c)?'rainy':c.includes('snow')?'snowy':c==='partlycloudy'||c==='cloudy'||c==='sunny'||c==='fog'?c:null;
+    if(group)counts.set(group,(counts.get(group)||0)+1);
+  }
+  return priority.find(c=>counts.has(c))||[...counts].sort((a,b)=>b[1]-a[1])[0]?.[0]||(clearNight?'clear-night':'unknown');
+}
+function widgetForecast(){
+  const hour=3600000, now=serverNow(), [start,end]=forecastDayBounds(now), hours=data.weather_hourly||[],
+    today=forecastItems().find(item=>{const at=Date.parse(item?.datetime||item?.time||'');return at>=start&&at<end})||{},
+    high=today.temperature, low=today.templow, temps=new Map();
+  function add(at,value){if(at>=start&&at<end&&Number.isFinite(value))temps.set(Math.floor((at-start)/hour),value)}
+  for(const [at,value] of data.forecast_temperatures||[])add(at,value);
+  for(const item of hours)add(Date.parse(item.datetime||item.time||''),item.temperature);
+  const complete=temps.size===(end-start)/hour;
+  const temp=complete?Math.round([...temps.values()].reduce((sum,t)=>sum+t,0)/temps.size):
+    Number.isFinite(high)&&Number.isFinite(low)?Math.round((high+low)/2):'-';
+  return {temp,high:high??'-',low:low??'-',condition:forecastCondition(hours,morningWeatherExpires?morningWeatherStart:now.getTime()),complete,unit:data.weather?.attributes?.temperature_unit||'°F'};
+}
+function summaryCard(){
+  const s=widgetForecast(),detail=`${s.complete?'Daily average':'Daily temperature estimate'} ${s.temp}${s.unit}. High ${s.high}, low ${s.low}. ${s.condition==='unknown'?'No condition forecast available':conditionLabel(s.condition)} in the next 12 hours.`;
+  return `<button class="card summary-card" data-summary-open aria-label="Open today's hourly weather" aria-description="${esc(detail)}"><div class="label">Today · ${esc(s.unit)}</div><div class="summary-current">${weatherSymbol(s.condition)}<div class="summary-temp">${esc(s.temp)}°</div></div>${weatherRange(s)}</button>`;
+}
 function openDaySummary(){openHourlyWeather(morningWeatherExpires||undefined)}
 function clockZone(){try{new Intl.DateTimeFormat('en',{timeZone:data.timezone});return data.timezone}catch(e){return undefined}}
 function timeParts(value){return Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:clockZone(),year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(value).map(p=>[p.type,p.value]))}
@@ -181,8 +224,8 @@ function zonedTime(date,hour,minute=0,second=0){
   return new Date(value);
 }
 function serverNow(){return new Date(Date.now()+serverClockOffset)}
-function storedFlow(){try{return JSON.parse(localStorage.getItem(FLOW_STORAGE)||'null')}catch(e){localStorage.removeItem(FLOW_STORAGE);return null}}
-function saveFlow(phase,expires=0){try{localStorage.setItem(FLOW_STORAGE,JSON.stringify({date:flowDate(),phase,expires}))}catch(e){console.warn('Could not persist dashboard flow',e)}}
+function storedFlow(){try{return JSON.parse(localStorage.getItem(FLOW_STORAGE)||'null')}catch(e){clearStoredFlow();return null}}
+function saveFlow(phase,expires=0,start=0){try{localStorage.setItem(FLOW_STORAGE,JSON.stringify({date:flowDate(),phase,expires,start}))}catch(e){console.warn('Could not persist dashboard flow',e)}}
 function clearStoredFlow(){try{localStorage.removeItem(FLOW_STORAGE)}catch(e){}}
 function setFlowVisible(visible){const overlay=$('#flow-overlay');overlay.classList.toggle('visible',visible);overlay.setAttribute('aria-hidden',String(!visible));if(!visible){overlay.classList.remove('busy','flow-weather');overlay.innerHTML='';overlay.dataset.flow='';flowKind=null;flowBusy=false}}
 function showWelcome(kind,error=''){
@@ -197,13 +240,14 @@ function activatePage(index){
   pageIndex=index;pages.forEach((page,i)=>{const inactive=i!==pageIndex;if(inactive)page.setAttribute('inert','');else page.removeAttribute('inert');page.setAttribute('aria-hidden',String(inactive));page.classList.remove('settling','preview');page.style.transform=''});
   document.body.classList.toggle('clock-mode',pageIndex===1);fitTime();fitGauges();
 }
-function showMorningWeather(expires){
+function showMorningWeather(expires,start=Number(data.morning_weather_start)*1000){
   if(!Number.isFinite(expires)||expires<=serverNow().getTime()){
     setFlowVisible(false);
     return;
   }
   morningWeatherExpires=expires;
-  saveFlow('weather',expires);
+  morningWeatherStart=start>0&&Number.isFinite(start)?start:expires-MORNING_WEATHER_MS;
+  saveFlow('weather',expires,morningWeatherStart);
   flowReconciledDate=flowDate();
   setFlowVisible(false);
   manualIndex=null;
@@ -232,18 +276,20 @@ function finishMorningWeather(){
   manualIndex=null;
   render();
 }
-function restoreFlow(){const saved=storedFlow();if(!saved||saved.date!==flowDate()){if(saved)clearStoredFlow();return false}if(saved.phase==='dismissed'){scheduledFlowSuppressedDate=flowDate();return false}if(saved.phase!=='weather'){clearStoredFlow();return false}if(saved.expires<=serverNow().getTime()){finishMorningWeather();activatePage(0);return false}showMorningWeather(saved.expires);return true}
+function restoreFlow(){const saved=storedFlow();if(!saved||saved.date!==flowDate()){if(saved)clearStoredFlow();return false}if(saved.phase==='dismissed'){scheduledFlowSuppressedDate=flowDate();return false}if(saved.phase!=='weather'){clearStoredFlow();return false}if(saved.expires<=serverNow().getTime()){finishMorningWeather();activatePage(0);return false}showMorningWeather(saved.expires,saved.start);return true}
 function shouldAutoRunMorningAtNoon(now){return !data.morning_done&&data.morning_automation_configured&&Number(timeParts(now).hour)>=12}
 async function runRoutine(kind,automatic=false){
   if(flowBusy)return;
+  const tapped=kind==='morning'&&!automatic?serverNow().getTime():0;
   flowBusy=true;flowMutation++;
   $('#flow-overlay').classList.add('busy');
   try{
-    const result=await requestJSON('/api/'+kind+(automatic?'?automatic=true':''),{method:'POST'});
+    const query=automatic?'?automatic=true':tapped?'?tapped_at='+tapped/1000:'';
+    const result=await requestJSON('/api/'+kind+query,{method:'POST'});
     data[kind+'_done']=true;
     if(kind==='morning'&&!automatic){
       data.morning_weather_until=Number(result.morning_weather_until)||0;
-      showMorningWeather(data.morning_weather_until*1000);
+      showMorningWeather(data.morning_weather_until*1000,Number(result.morning_weather_start)*1000||tapped);
     }else{
       clearStoredFlow();scheduledFlowSuppressedDate=flowDate();setFlowVisible(false);activatePage(1);
       if(automatic)toast('Morning routine auto-started at noon');
@@ -470,6 +516,7 @@ async function refresh(){
       lastWeatherFetch=now;
       requestJSON('/api/weather',{cache:'no-store'}).then(j=>{
         data.weather_forecast=j.forecast||[];data.weather_hourly=j.hourly||[];
+        rememberForecastHours(data.weather_hourly);
         if(flowKind==='hourly')openHourlyWeather(hourlyWeatherExpires);
         else if(!widgetBusy&&!drag&&!pageBusy&&!pageDrag&&widgetList()[activeWidgetIndex()]==='summary')render();
       }).catch(error=>console.warn('Weather forecast unavailable',error));
@@ -503,21 +550,35 @@ function paintTime(value,previous,animate){let face=document.createElement('span
     inkContext.font=`${dateStyle.fontWeight} ${dateStyle.fontSize} ${dateStyle.fontFamily}`;
     const dateInk=inkContext.measureText(date.textContent).width+(date.textContent.length-1)*(parseFloat(dateStyle.letterSpacing)||0);
     if(dateInk>dateWidth)date.style.fontSize=(parseFloat(dateStyle.fontSize)*dateWidth/dateInk)+'px';
-    // Balance the date/header above with equal space below so visible time is
-    // centered on the screen, not shifted down into the remaining space.
+    // Balance the date/header and the Light lane around the full-screen digits.
     if(t.closest('.clock-only')){
       const pageStyle=getComputedStyle(t.closest('.page'));
-      row.style.marginBottom=Math.max(0,date.offsetHeight+parseFloat(getComputedStyle(pane).gap)+parseFloat(pageStyle.paddingTop)-parseFloat(pageStyle.paddingBottom))+'px';
+      const balance=date.offsetHeight+parseFloat(getComputedStyle(pane).gap)+parseFloat(pageStyle.paddingTop)-parseFloat(pageStyle.paddingBottom);
+      row.style.marginBottom=Math.max(0,balance)+'px';
+      row.style.marginTop=Math.max(0,-balance)+'px';
     }
-    let m=measureClockInk(face.dataset.value);
-    // Keep the clock naturally centered; only shrink it when the bottom light
-    // control would actually overlap its painted bounds.
-    let heightBudget=row.clientHeight-2;
-    // Fit uniformly, then measure at the actual rendered size: font hinting
-    // rounds glyph bounds differently from a scaled 1000px measurement.
-    let scale=Math.min((row.clientWidth-2)/m.width,heightBudget/m.height);
-    const placeFace=baseSize=>{t.style.fontSize=baseSize+'px';const actualSize=parseFloat(getComputedStyle(t).fontSize),s=actualSize/100; m=measureClockInk(face.dataset.value,actualSize);face.style.width=(m.width*s)+'px';face.style.height=(m.height*s)+'px';face.style.left=((row.clientWidth-m.width*s)/2)+'px';face.style.top=((row.clientHeight-m.height*s)/2)+'px';Array.from(face.children).forEach((slot,i)=>{const glyph=m.glyphs[i];slot.style.left=((glyph.x-m.left)*s)+'px';slot.style.top=((m.ascent-glyph.baseline)*s)+'px';slot.style.width=(glyph.width*s)+'px'});face.style.transform='none';return s};
-    scale=placeFace(100*scale);
+    const value=face.dataset.value, width=row.clientWidth, height=row.clientHeight;
+    const reference=measureClockInk(value);
+    let size=100*Math.min((width-2)/reference.width,(height-2)/reference.height);
+    let ink=measureClockInk(value,size);
+    // Font hinting can leave several extra pixels at short landscape heights.
+    const fit=Math.min((width-1)/(ink.width*size/100),(height-1)/(ink.height*size/100));
+    if(Math.abs(fit-1)>0.005){
+      let candidate=size*fit, measured=measureClockInk(value,candidate);
+      if(fit>1&&(measured.width*candidate/100>width||measured.height*candidate/100>height)){
+        candidate=(size+candidate)/2;measured=measureClockInk(value,candidate);
+      }
+      if(measured.width*candidate/100<=width && measured.height*candidate/100<=height){size=candidate;ink=measured}
+    }
+    t.style.fontSize=size+'px';
+    const s=size/100;
+    face.style.width=(ink.width*s)+'px';face.style.height=(ink.height*s)+'px';
+    face.style.left=((width-ink.width*s)/2)+'px';face.style.top=((height-ink.height*s)/2)+'px';
+    Array.from(face.children).forEach((slot,i)=>{
+      const glyph=ink.glyphs[i];slot.style.left=((glyph.x-ink.left)*s)+'px';
+      slot.style.top=((ink.ascent-glyph.baseline)*s)+'px';slot.style.width=(glyph.width*s)+'px';
+    });
+    face.style.transform='none';
   });
 }
 function fitGauges(){document.querySelectorAll('.ring').forEach(r=>{const name=r.querySelector('.ring-name');r.style.setProperty('--gauge-size',Math.max(24,Math.min(140,r.clientWidth-4,r.clientHeight-name.offsetHeight-9))+'px')})}
