@@ -21,7 +21,7 @@ function base(names, extra = {}) {
     $: () => ({classList: {add() {}, remove() {}}, dataset: {}}),
     updateLight() {}, render() {}, activatePage() {}, clearStoredFlow() {}, toast() {},
     showWelcome(kind) {events.push(kind); vm.runInContext('flowKind=' + JSON.stringify(kind) + ';flowBusy=false;flowShownDate=flowDate()', c);},
-    showMorningWeather() {vm.runInContext("flowKind='weather';flowBusy=false", c);},
+    showMorningWeather(expires) {c.expires=expires;vm.runInContext('morningWeatherExpires=expires;flowKind=null;flowBusy=false', c);},
     setFlowVisible() {vm.runInContext('flowKind=null;flowBusy=false', c);}, restoreFlow() {return false;},
     serverNow: () => new Date('2026-10-14T20:30:00'), flowDate: () => '2026-10-14', nightCycleDate:()=> '2026-10-14',
     currentDailyOccurrence: e => e ? new Date(e.state) : null, evaluateScheduledFlow() {}, ...extra});
@@ -31,7 +31,7 @@ function base(names, extra = {}) {
 }
 const tests = {};
 const settle = () => new Promise(setImmediate);
-const policy = () => ['timeParts','clockZone','shouldAutoRunMorningAtNoon','runMorningAtNoon','evaluateScheduledFlow', ...['requestJSON','runRoutine'].filter(n => source.includes('function '+n+'('))];
+const policy = () => ['timeParts','clockZone','shouldAutoRunMorningAtNoon','attemptedMorningAtNoon','runMorningAtNoon','evaluateScheduledFlow','requestJSON','runRoutine'];
 tests.noon = async () => {
   let posts = 0;
   const c = base(policy(), {fetch: async () => {posts++; throw Error('offline');}});
@@ -184,8 +184,8 @@ tests.hourlyZone = async () => {
 tests.resumeDeadline = async () => {
   for(const kind of ['weather','hourly']){
     let dismissed=0;
-    const c=base(policy(),{dismissWeather(){dismissed++;vm.runInContext('flowKind=null',c);}});
-    vm.runInContext(`flowKind='${kind}';morningWeatherExpires=hourlyWeatherExpires=Date.parse('2026-10-14T10:00:00');data.morning_automation_configured=data.night_automation_configured=false`,c);
+    const c=base(policy(),{dismissWeather(){dismissed++;vm.runInContext('flowKind=null',c);},finishMorningWeather(){dismissed++;vm.runInContext('morningWeatherExpires=0',c);}});
+    vm.runInContext(`flowKind='${kind}'==='hourly'?'hourly':null;${kind==='hourly'?'hourlyWeatherExpires':'morningWeatherExpires'}=Date.parse('2026-10-14T10:00:00');data.morning_automation_configured=data.night_automation_configured=false`,c);
     vm.runInContext("evaluateScheduledFlow(new Date('2026-10-14T10:01:00'))",c);
     assert.equal(dismissed,1,'Resume must settle elapsed '+kind+' deadline immediately');
   }
@@ -222,20 +222,23 @@ tests.cachedRollover = async () => {
 };
 tests.weatherParity = async () => {
   const grid={scrollLeft:0},overlay={dataset:{},setAttribute(){},querySelector:()=>grid},saved=[];
-  const c=base(['openHourlyWeather','showMorningWeather',...['showWeather'].filter(n=>source.includes('function '+n+'('))],{
+  const c=base(['openHourlyWeather','showMorningWeather','openDaySummary'],{
     $:sel=>sel.includes('hourly-grid')?grid:overlay,hourlyWeatherCard:()=>'<div class="hourly-grid">forecast</div>',
     saveFlow:(...args)=>saved.push(args),serverNow:()=>new Date(1000),dismissWeather(){},finishMorningWeather(){}});
   vm.runInContext('const MORNING_WEATHER_MS=120000;',c);
+  vm.runInContext('let manualIndex=null;',c);
   vm.runInContext("flowShownDate='yesterday'",c);
   vm.runInContext('openHourlyWeather()',c);const manual=overlay.innerHTML;
   assert.equal(vm.runInContext('flowShownDate',c),null,'A manual view must not inherit a prior welcome date');
   assert.equal(c.timers.at(-1).ms,120000);
   grid.scrollLeft=75;vm.runInContext('openHourlyWeather(hourlyWeatherExpires)',c);
   assert.equal(grid.scrollLeft,75);
-  vm.runInContext('showMorningWeather()',c);
+  vm.runInContext('showMorningWeather(31000)',c);
+  assert.equal(vm.runInContext('flowKind',c),null,'Morning should not open the hourly overlay');
+  vm.runInContext('openDaySummary()',c);
   assert.equal(overlay.innerHTML,manual,'Both entry paths use identical weather layout');
-  assert.deepEqual(saved.at(-1),['weather',121000]);
-  assert.equal(c.timers.at(-1).ms,120000);
+  assert.deepEqual(saved.at(-1),['weather',31000]);
+  assert.equal(c.timers.at(-1).ms,30000);
 };
 tests.noonReload = async () => {
   const storage=new Map();let posts=0;
@@ -262,7 +265,7 @@ tests.routineParity = async () => {
     assert.equal(posts,1,'Routine contacts are single-flight');
     resolve({ok:true,json:async()=>({morning_weather_until:1792000000})});await first;
     assert.equal(vm.runInContext('data[kind+"_done"]',c),true);
-    if(kind==='morning'&&!automatic)assert.equal(vm.runInContext('flowKind',c),'weather');
+    if(kind==='morning'&&!automatic)assert.equal(vm.runInContext('morningWeatherExpires',c),1792000000000);
     else assert.equal(page,1,'Night and noon success use clock-only');
   }
 };

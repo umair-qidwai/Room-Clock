@@ -138,8 +138,7 @@ function hourlyWeatherCard(){
 }
 function daySummary(){let w=data.weather||{},a=w.attributes||{},f=forecastItems()[0]||{},unit=a.temperature_unit||'°F',temp=a.temperature??f.temperature??'-',high=f.temperature??a.temperature??'-',low=f.templow??'-',condition=f.condition||w.state||'Current conditions',rain=f.precipitation_probability;return{unit,temp,high,low,condition,rain}}
 function summaryCard(){const s=daySummary();return `<button class="card summary-card" data-summary-open aria-label="Open today's hourly weather"><div class="label">Today · ${esc(s.unit)}</div><div class="summary-current">${weatherSymbol(data.weather?.state||s.condition)}<div class="summary-temp">${esc(s.temp)}°</div></div><div class="summary-condition">${esc(conditionLabel(data.weather?.state||s.condition))}</div>${weatherRange(s)}</button>`}
-function openHourlyWeather(expires=serverNow().getTime()+MORNING_WEATHER_MS){showWeather('hourly',expires)}
-function openDaySummary(){openHourlyWeather()}
+function openDaySummary(){openHourlyWeather(morningWeatherExpires||undefined)}
 function clockZone(){try{new Intl.DateTimeFormat('en',{timeZone:data.timezone});return data.timezone}catch(e){return undefined}}
 function timeParts(value){return Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:clockZone(),year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(value).map(p=>[p.type,p.value]))}
 function flowDate(){return localDateKey(serverNow())}
@@ -198,15 +197,26 @@ function activatePage(index){
   pageIndex=index;pages.forEach((page,i)=>{const inactive=i!==pageIndex;if(inactive)page.setAttribute('inert','');else page.removeAttribute('inert');page.setAttribute('aria-hidden',String(inactive));page.classList.remove('settling','preview');page.style.transform=''});
   document.body.classList.toggle('clock-mode',pageIndex===1);fitTime();fitGauges();
 }
-function showMorningWeather(expires=serverNow().getTime()+MORNING_WEATHER_MS){showWeather('weather',expires)}
-function showWeather(kind,expires){
+function showMorningWeather(expires){
+  if(!Number.isFinite(expires)||expires<=serverNow().getTime()){
+    setFlowVisible(false);
+    return;
+  }
+  morningWeatherExpires=expires;
+  saveFlow('weather',expires);
+  flowReconciledDate=flowDate();
+  setFlowVisible(false);
+  manualIndex=null;
+  activatePage(0);
+  render();
+}
+function openHourlyWeather(expires=serverNow().getTime()+MORNING_WEATHER_MS){
   clearTimeout(morningWeatherTimer);
-  const scrollLeft=flowKind===kind?($('#flow-overlay .hourly-grid')?.scrollLeft||0):0;
-  if(kind==='weather'){morningWeatherExpires=expires;saveFlow('weather',expires)}
-  else{hourlyWeatherExpires=expires;flowShownDate=null}
-  flowKind=kind;flowBusy=false;
+  const scrollLeft=flowKind==='hourly'?($('#flow-overlay .hourly-grid')?.scrollLeft||0):0;
+  hourlyWeatherExpires=expires;flowShownDate=null;
+  flowKind='hourly';flowBusy=false;
   const overlay=$('#flow-overlay');
-  overlay.dataset.flow=kind;overlay.className='flow-overlay flow-weather visible';
+  overlay.dataset.flow='hourly';overlay.className='flow-overlay flow-weather visible';
   overlay.setAttribute('aria-hidden','false');overlay.setAttribute('role','button');overlay.setAttribute('aria-label','Dismiss hourly weather');
   overlay.innerHTML=`<div class="flow-surface">${hourlyWeatherCard()}</div>`;
   overlay.querySelector('.hourly-grid').scrollLeft=scrollLeft;
@@ -214,19 +224,25 @@ function showWeather(kind,expires){
   if(!remaining){dismissWeather();return}
   morningWeatherTimer=setTimeout(dismissWeather,remaining);
 }
-function dismissWeather(){const scheduled=flowKind==='weather';clearTimeout(morningWeatherTimer);morningWeatherTimer=null;morningWeatherExpires=0;hourlyWeatherExpires=0;saveFlow('dismissed');scheduledFlowSuppressedDate=flowDate();flowReconciledDate=flowDate();setFlowVisible(false);if(scheduled)activatePage(0)}
-function finishMorningWeather(){dismissWeather()}
-function restoreFlow(){const saved=storedFlow();if(!saved||saved.date!==flowDate()){if(saved)clearStoredFlow();return false}if(saved.phase==='dismissed'){scheduledFlowSuppressedDate=flowDate();return false}if(saved.phase!=='weather'){clearStoredFlow();return false}if(saved.expires<=serverNow().getTime()){saveFlow('dismissed');scheduledFlowSuppressedDate=flowDate();activatePage(0);return false}showMorningWeather(saved.expires);return true}
+function dismissWeather(){clearTimeout(morningWeatherTimer);morningWeatherTimer=null;hourlyWeatherExpires=0;setFlowVisible(false)}
+function finishMorningWeather(){
+  morningWeatherExpires=0;
+  saveFlow('dismissed');
+  scheduledFlowSuppressedDate=flowReconciledDate=flowDate();
+  manualIndex=null;
+  render();
+}
+function restoreFlow(){const saved=storedFlow();if(!saved||saved.date!==flowDate()){if(saved)clearStoredFlow();return false}if(saved.phase==='dismissed'){scheduledFlowSuppressedDate=flowDate();return false}if(saved.phase!=='weather'){clearStoredFlow();return false}if(saved.expires<=serverNow().getTime()){finishMorningWeather();activatePage(0);return false}showMorningWeather(saved.expires);return true}
 function shouldAutoRunMorningAtNoon(now){return !data.morning_done&&data.morning_automation_configured&&Number(timeParts(now).hour)>=12}
 async function runRoutine(kind,automatic=false){
   if(flowBusy)return;
   flowBusy=true;flowMutation++;
   $('#flow-overlay').classList.add('busy');
   try{
-    const result=await requestJSON('/api/'+kind,{method:'POST'});
+    const result=await requestJSON('/api/'+kind+(automatic?'?automatic=true':''),{method:'POST'});
     data[kind+'_done']=true;
     if(kind==='morning'&&!automatic){
-      data.morning_weather_until=result.morning_weather_until||serverNow().getTime()/1000+120;
+      data.morning_weather_until=Number(result.morning_weather_until)||0;
       showMorningWeather(data.morning_weather_until*1000);
     }else{
       clearStoredFlow();scheduledFlowSuppressedDate=flowDate();setFlowVisible(false);activatePage(1);
@@ -237,10 +253,13 @@ async function runRoutine(kind,automatic=false){
     showWelcome(kind,(error.message||'Routine unavailable')+'. Check its status before tapping to retry.');
   }finally{flowMutation++;flowBusy=false}
 }
+function attemptedMorningAtNoon(date){
+  if(morningNoonAttemptDate===date)return true;
+  try{return localStorage.getItem(FLOW_STORAGE+'-noon')===date}catch(error){return false}
+}
 async function runMorningAtNoon(){
   const date=flowDate();
-  try{morningNoonAttemptDate=localStorage.getItem(FLOW_STORAGE+'-noon')||morningNoonAttemptDate}catch(error){}
-  if(morningNoonAttemptDate===date||flowBusy)return;
+  if(attemptedMorningAtNoon(date)||flowBusy)return;
   morningNoonAttemptDate=date;
   try{localStorage.setItem(FLOW_STORAGE+'-noon',date)}catch(error){}
   await runRoutine('morning',true);
@@ -250,25 +269,31 @@ function evaluateScheduledFlow(now=serverNow()){
   const date=flowDate(),nightDate=nightCycleDate(now);
   if(data.date&&data.date!==date){data.date=date;data.morning_done=false;data.morning_weather_until=0}
   if(data.night_date&&data.night_date!==nightDate){data.night_date=nightDate;data.night_done=false}
-  const expires=flowKind==='weather'?morningWeatherExpires:flowKind==='hourly'?hourlyWeatherExpires:0;
-  if(expires&&now.getTime()>=expires)dismissWeather();
+  if(flowKind==='hourly'&&now.getTime()>=hourlyWeatherExpires)dismissWeather();
+  if(morningWeatherExpires&&now.getTime()>=morningWeatherExpires)finishMorningWeather();
   if(flowShownDate&&flowShownDate!==flowDate()){clearTimeout(morningWeatherTimer);setFlowVisible(false);flowShownDate=null}
   const shuruq=currentDailyOccurrence(data.shuruq),isha=currentDailyOccurrence(data.isha_iqama,nightCycleDate(now)),nightAt=isha?new Date(isha.getTime()+ISHA_OFFSET_MS):null;
   const nightDue=nightAt&&now>=nightAt&&(!shuruq||nightAt>=shuruq||now<shuruq);
-  if(shouldAutoRunMorningAtNoon(now)&&morningNoonAttemptDate!==flowDate()&&!nightDue){runMorningAtNoon();return}
-  if(flowKind==='weather'||flowKind==='hourly')return;
+  if(shouldAutoRunMorningAtNoon(now)&&!attemptedMorningAtNoon(date)&&!nightDue){runMorningAtNoon();return}
+  if(flowKind==='hourly')return;
   if(!data.night_done&&data.night_automation_configured&&nightDue){showWelcome('night');return}
   if(flowKind==='night'&&!nightDue&&!data.night_done)setFlowVisible(false);
   if(flowKind==='morning'||flowKind==='night'){
     if((flowKind==='morning'&&data.morning_done)||(flowKind==='night'&&data.night_done)){
-      if(flowKind==='morning')showMorningWeather(Number(data.morning_weather_until||0)*1000||undefined);
+      if(flowKind==='morning'){
+        const expires=Number(data.morning_weather_until||0)*1000;
+        if(expires>now.getTime())showMorningWeather(expires);
+        else setFlowVisible(false);
+      }
       else{clearStoredFlow();setFlowVisible(false);activatePage(1)}
     }
     return;
   }
-  if(restoreFlow())return;
-  const serverWeatherUntil=Number(data.morning_weather_until||0)*1000;
-  if(data.morning_done&&scheduledFlowSuppressedDate!==flowDate()&&serverWeatherUntil>now.getTime()){showMorningWeather(serverWeatherUntil);return}
+  if(!morningWeatherExpires){
+    if(restoreFlow())return;
+    const serverWeatherUntil=Number(data.morning_weather_until||0)*1000;
+    if(data.morning_done&&scheduledFlowSuppressedDate!==date&&serverWeatherUntil>now.getTime()){showMorningWeather(serverWeatherUntil);return}
+  }
   if(!data.morning_done&&data.morning_automation_configured&&shuruq&&now>=shuruq&&!nightDue){showWelcome('morning');return}
   if(data.morning_done&&!data.night_done&&flowReconciledDate!==flowDate()){flowReconciledDate=flowDate();activatePage(0)}
 }
@@ -276,7 +301,7 @@ async function continueFlow(){
   if(['morning','night'].includes(flowKind))await runRoutine(flowKind);
 }
 function usageCard(){let u=data.usage||{},c=u.codex||{},h=u.claude||{};return `<div class="card"><div class="card-heading"><h2 class="usage-heading">AI usage</h2></div><div class="rings">${ring('Codex · 5h',c.five_hour_remaining)}${ring('Codex · week',c.weekly_remaining)}${ring('Claude · 5h',h.five_hour_remaining)}${ring('Claude · week',h.weekly_remaining)}</div></div>`}
-function autoKind(){return'usage'}
+function autoKind(){return morningWeatherExpires?'summary':'usage'}
 function widgetList(){return ['usage','summary']}
 function widgetHTML(kind){return kind==='summary'?summaryCard():usageCard()}
 function activeWidgetIndex(){let list=widgetList(),k=manualIndex==null?autoKind():list[manualIndex%list.length];return Math.max(0,list.indexOf(k))}
@@ -445,8 +470,7 @@ async function refresh(){
       lastWeatherFetch=now;
       requestJSON('/api/weather',{cache:'no-store'}).then(j=>{
         data.weather_forecast=j.forecast||[];data.weather_hourly=j.hourly||[];
-        if(flowKind==='weather')showMorningWeather(morningWeatherExpires);
-        else if(flowKind==='hourly')openHourlyWeather(hourlyWeatherExpires);
+        if(flowKind==='hourly')openHourlyWeather(hourlyWeatherExpires);
         else if(!widgetBusy&&!drag&&!pageBusy&&!pageDrag&&widgetList()[activeWidgetIndex()]==='summary')render();
       }).catch(error=>console.warn('Weather forecast unavailable',error));
     }
@@ -516,5 +540,5 @@ function beginWeatherGesture(event){if(!['weather','hourly','summary'].includes(
 function moveWeatherGesture(event){const g=weatherGesture;if(!g||g.id!==event.pointerId)return;const dx=event.clientX-g.x,dy=event.clientY-g.y;if(Math.hypot(dx,dy)>8)g.moved=true;if(g.mouse&&g.strip&&g.moved){if(event.isTrusted&&event.type==='pointermove')g.strip.setPointerCapture?.(event.pointerId);g.strip.scrollLeft=g.left-dx;event.preventDefault()}}
 function endWeatherGesture(event){if(!weatherGesture||weatherGesture.id!==event.pointerId)return;if(event.type==='pointercancel')weatherGesture.moved=true;else moveWeatherGesture(event)}
 function handleFlowContact(event){if(event.type==='pointerdown'&&event.pointerType==='mouse'&&event.button!==0)return;if(flowKind==='weather'||flowKind==='summary'||flowKind==='hourly'){if(event.type==='pointerdown'){beginWeatherGesture(event);return}if(event.type!=='click'&&event.type!=='keydown')return;event.preventDefault();event.stopPropagation();const moved=event.type==='click'&&weatherGesture?.moved;weatherGesture=null;if(!moved)dismissWeather()}else if(event.type!=='click')continueFlow()}
-$('#light').onclick=toggleLight;$('#flow-overlay').addEventListener('pointerdown',handleFlowContact);$('#flow-overlay').addEventListener('click',handleFlowContact);$('#flow-overlay').addEventListener('pointermove',moveWeatherGesture);$('#flow-overlay').addEventListener('pointerup',endWeatherGesture);$('#flow-overlay').addEventListener('pointercancel',endWeatherGesture);$('#flow-overlay').addEventListener('touchstart',event=>{if(!window.PointerEvent)handleFlowContact(event)},{passive:true});$('#flow-overlay').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();handleFlowContact(e)}});let widgetRail=$('#rail');widgetRail.addEventListener('pointerdown',beginWidgetDrag);widgetRail.addEventListener('pointermove',moveWidgetDrag);widgetRail.addEventListener('pointerup',finishWidgetDrag);widgetRail.addEventListener('pointercancel',e=>finishWidgetDrag(e,true));widgetRail.addEventListener('click',e=>{if(suppressWidgetClick){e.preventDefault();e.stopImmediatePropagation()}},true);let lastWheelAt=0;widgetRail.addEventListener('wheel',e=>{let now=Date.now();if(Math.abs(e.deltaY)>8&&now-lastWheelAt>380){lastWheelAt=now;setManual(e.deltaY>0?1:-1)}},{passive:true});safeClock();document.fonts.ready.then(fitTime);addEventListener('resize',()=>{fitTime();if(flowKind==='weather')showMorningWeather(morningWeatherExpires);else if(flowKind==='hourly')openHourlyWeather(hourlyWeatherExpires)});render();refresh();function alignedTick(){setTimeout(()=>{safeClock();alignedTick()},1000-Date.now()%1000)}alignedTick();setInterval(refresh,1000);setInterval(()=>{if(!widgetBusy&&!drag&&!pageBusy&&!pageDrag&&Date.now()>manualUntil&&manualIndex!=null){manualIndex=null;render()}},1000);
+$('#light').onclick=toggleLight;$('#flow-overlay').addEventListener('pointerdown',handleFlowContact);$('#flow-overlay').addEventListener('click',handleFlowContact);$('#flow-overlay').addEventListener('pointermove',moveWeatherGesture);$('#flow-overlay').addEventListener('pointerup',endWeatherGesture);$('#flow-overlay').addEventListener('pointercancel',endWeatherGesture);$('#flow-overlay').addEventListener('touchstart',event=>{if(!window.PointerEvent)handleFlowContact(event)},{passive:true});$('#flow-overlay').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();handleFlowContact(e)}});let widgetRail=$('#rail');widgetRail.addEventListener('pointerdown',beginWidgetDrag);widgetRail.addEventListener('pointermove',moveWidgetDrag);widgetRail.addEventListener('pointerup',finishWidgetDrag);widgetRail.addEventListener('pointercancel',e=>finishWidgetDrag(e,true));widgetRail.addEventListener('click',e=>{if(suppressWidgetClick){e.preventDefault();e.stopImmediatePropagation()}},true);let lastWheelAt=0;widgetRail.addEventListener('wheel',e=>{let now=Date.now();if(Math.abs(e.deltaY)>8&&now-lastWheelAt>380){lastWheelAt=now;setManual(e.deltaY>0?1:-1)}},{passive:true});safeClock();document.fonts.ready.then(fitTime);addEventListener('resize',()=>{fitTime();if(flowKind==='hourly')openHourlyWeather(hourlyWeatherExpires)});render();refresh();function alignedTick(){setTimeout(()=>{safeClock();alignedTick()},1000-Date.now()%1000)}alignedTick();setInterval(refresh,1000);setInterval(()=>{if(!widgetBusy&&!drag&&!pageBusy&&!pageDrag&&Date.now()>manualUntil&&manualIndex!=null){manualIndex=null;render()}},1000);
 </script></body></html>

@@ -222,7 +222,7 @@ def toggle_room():
     ha(f"/api/services/switch/{service}", "POST", {"entity_id": ENTITIES["room_switch"]})
     return {"accepted": True, "requested_state": expected, "state": current}
 
-def run_automation(entity, key):
+def run_automation(entity, key, *, automatic=False):
     if not entity: raise HTTPException(409, f"{key} automation placeholder is not configured yet")
     # Serialize the check, HA call, and persistence so double taps and concurrent
     # requests cannot trigger the same routine twice in one daily cycle.
@@ -249,7 +249,7 @@ def run_automation(entity, key):
         s[key + "_done"] = True
         s[key + "_inflight"] = False
         if key == "morning":
-            s["morning_weather_until"] = time.time() + 120
+            s["morning_weather_until"] = 0 if automatic else time.time() + 120
         try:
             save_state(s)
         except HTTPException as exc:
@@ -257,7 +257,8 @@ def run_automation(entity, key):
     return {"ok": True, "triggered": entity, "already_done": False, "morning_weather_until": s.get("morning_weather_until", 0)}
 
 @app.post("/api/morning")
-def morning(): return run_automation(MORNING_AUTOMATION, "morning")
+def morning(automatic: bool = False):
+    return run_automation(MORNING_AUTOMATION, "morning", automatic=automatic)
 @app.post("/api/night")
 def night(): return run_automation(NIGHT_AUTOMATION, "night")
 @app.get("/manifest.webmanifest")

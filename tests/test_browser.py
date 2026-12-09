@@ -103,16 +103,17 @@ class BrowserTests(unittest.TestCase):
         self.page.clock.set_fixed_time(now)
 
     def route(self, route):
-        path = urlparse(route.request.url).path
+        url = urlparse(route.request.url)
+        path = url.path
         if route.request.method == "POST":
-            self.posts.append(path)
+            self.posts.append(path + ('?' + url.query if url.query else ''))
             if self.fail_posts:
                 route.fulfill(status=503, json={"detail": "Home Assistant unavailable"})
             else:
                 if path in ('/api/morning', '/api/night'):
                     self.state[path.removeprefix('/api/') + '_done'] = True
                 if path == '/api/morning':
-                    self.state['morning_weather_until'] = self.now().timestamp() + 120
+                    self.state['morning_weather_until'] = 0 if url.query == 'automatic=true' else self.now().timestamp() + 120
                 route.fulfill(json={"ok": True,
                                     "morning_weather_until": self.state['morning_weather_until']})
         elif path == "/api/state":
@@ -151,11 +152,17 @@ class BrowserTests(unittest.TestCase):
         self.set_fixture_time(BASELINE.replace(hour=12))
         self.page.evaluate("refresh()")
         self.page.wait_for_function("data.morning_done && !flowBusy", timeout=5000)
-        self.assertEqual(self.posts, ["/api/morning"])
+        self.assertEqual(self.posts, ["/api/morning?automatic=true"])
         self.assertEqual(self.active_page(), "clock")
         self.assertFalse(self.page.locator("#flow-overlay").is_visible())
         self.page.evaluate("refresh()")
-        self.assertEqual(self.posts, ["/api/morning"])
+        self.assertEqual(self.posts, ["/api/morning?automatic=true"])
+        self.page.evaluate('localStorage.clear()')
+        self.page.reload()
+        self.page.wait_for_function('data.morning_done && !refreshInFlight')
+        self.assertFalse(self.page.locator('[data-summary-open]').is_visible())
+        self.assertFalse(self.page.locator('#flow-overlay').is_visible())
+        self.assertEqual(self.posts, ['/api/morning?automatic=true'])
 
     def test_focus_repaints_clock_without_waiting_for_suspended_timer(self):
         result = self.page.evaluate("""() => {
@@ -406,8 +413,10 @@ class BrowserTests(unittest.TestCase):
             self.assert_weather_bounds('#flow-overlay .flow-surface')
             self.page.screenshot(path=str(output/f'{width}x{height}-hourly-weather.png'))
             self.page.evaluate('showMorningWeather(serverNow().getTime()+120000)')
+            self.assertFalse(self.page.locator('#flow-overlay').is_visible())
+            self.page.locator('[data-summary-open]').click()
             self.assertEqual(self.page.locator('#flow-overlay .flow-surface').inner_html(), manual)
-            self.page.evaluate('dismissWeather()')
+            self.page.evaluate('dismissWeather();finishMorningWeather()')
         self.assertEqual(self.posts, [])
 
     def test_hourly_columns_are_borderless_and_larger(self):
@@ -477,19 +486,39 @@ class BrowserTests(unittest.TestCase):
             self.page.evaluate('setFlowVisible(false)')
         self.assertEqual(self.posts, [])
 
-    def test_morning_flow_welcome_tap_weather_then_widgets(self):
+    def test_morning_tap_shows_weather_beside_clock_then_returns_to_usage(self):
         self.state['shuruq']['state'] = (self.now() - timedelta(minutes=1)).isoformat()
         self.page.evaluate('refresh()')
-        welcome = self.page.locator('#flow-overlay')
-        self.assertTrue(welcome.is_visible())
-        self.assertIn('Good Morning, Umair!', welcome.inner_text())
-        welcome.click(position={'x': 10, 'y': 10})
-        self.page.wait_for_timeout(100)
+        overlay = self.page.locator('#flow-overlay')
+        overlay.wait_for(state='visible')
+        self.assertIn('Good Morning, Umair!', overlay.inner_text())
+        overlay.click(position={'x': 10, 'y': 10})
+        self.page.wait_for_function('data.morning_done && !flowBusy')
         self.assertEqual(self.posts, ['/api/morning'])
-        self.assertEqual(welcome.get_attribute('data-flow'), 'weather')
-        self.page.evaluate('finishMorningWeather()')
-        self.assertFalse(welcome.is_visible())
+        self.assertFalse(overlay.is_visible())
         self.assertEqual(self.active_page(), 'widgets')
+        self.assertTrue(self.page.locator('#time .time-face').is_visible())
+        weather = self.page.get_by_role('button', name="Open today's hourly weather")
+        self.assertTrue(weather.is_visible())
+        self.fail_state = True  # Let the virtual clock advance without stale server snapshots.
+        self.page.clock.install(time=BASELINE - timedelta(hours=1))
+        self.page.clock.pause_at(BASELINE)
+        self.page.evaluate('serverClockOffset=0')
+        self.page.clock.fast_forward(90000)
+        weather.click(force=True)
+        self.assertEqual(overlay.get_attribute('data-flow'), 'hourly')
+        self.assertTrue(overlay.locator('.hour-card').first.is_visible())
+        overlay.click(position={'x': 10, 'y': 10}, force=True)
+        self.assertTrue(weather.is_visible())
+        weather.click(force=True)
+        self.page.clock.fast_forward(29000)
+        self.assertTrue(overlay.is_visible())
+        self.page.clock.fast_forward(1001)
+        self.assertFalse(overlay.is_visible())
+        self.assertTrue(self.page.get_by_role('heading', name='AI usage').is_visible())
+        self.page.clock.run_for(50)
+        self.assertTrue(self.page.locator('#time .time-face').is_visible())
+        self.assertEqual(self.posts, ['/api/morning'])
 
     def test_welcome_swipe_contact_runs_routine_once(self):
         self.state['shuruq']['state'] = (self.now() - timedelta(minutes=1)).isoformat()
@@ -498,13 +527,14 @@ class BrowserTests(unittest.TestCase):
         self.assertTrue(welcome.is_visible())
         self.swipe('#flow-overlay', dy=-100)
         self.assertEqual(self.posts, ['/api/morning'])
-        self.assertEqual(welcome.get_attribute('data-flow'), 'weather')
+        self.assertFalse(welcome.is_visible())
+        self.assertTrue(self.page.locator('[data-summary-open]').is_visible())
 
     def test_morning_weather_shows_readable_hourly_forecast(self):
         self.state['shuruq']['state'] = (self.now() - timedelta(minutes=1)).isoformat()
         self.page.evaluate('refresh()')
         self.page.locator('#flow-overlay').click(position={'x': 10, 'y': 10})
-        self.page.wait_for_timeout(150)
+        self.page.locator('[data-summary-open]').click()
         self.assertTrue(self.page.locator('.hourly-grid').is_visible())
         self.assertGreaterEqual(self.page.locator('.hour-card').count(), 4)
         self.assertLessEqual(self.page.locator('.hour-card').count(), 8)
@@ -591,16 +621,18 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(self.page.evaluate('MORNING_WEATHER_MS'), 120000)
         self.page.evaluate('localStorage.clear()')
         self.page.reload()
-        self.page.wait_for_timeout(100)
-        self.assertEqual(self.page.locator('#flow-overlay').get_attribute('data-flow'), 'weather')
-        self.page.evaluate('finishMorningWeather()')
+        self.page.locator('[data-summary-open]').wait_for()
+        self.assertFalse(self.page.locator('#flow-overlay').is_visible())
+        self.assertEqual(self.active_page(), 'widgets')
+        self.assertEqual(self.posts, ['/api/morning'])
 
     def test_weather_dismissal_survives_refresh_reload_and_next_day(self):
         self.state['morning_done'] = True
         self.state['morning_weather_until'] = self.now().timestamp()+120
         self.page.evaluate('data.morning_done=true;scheduledFlowSuppressedDate=null;clearStoredFlow();setFlowVisible(false);refresh()')
         overlay = self.page.locator('#flow-overlay')
-        overlay.locator('.hour-card').first.click()
+        self.page.locator('[data-summary-open]').wait_for()
+        self.page.evaluate('finishMorningWeather()')
         self.page.evaluate('refresh()')
         self.assertFalse(overlay.is_visible())
         self.page.reload()
@@ -622,8 +654,8 @@ class BrowserTests(unittest.TestCase):
         self.state['morning_weather_until'] = tomorrow.timestamp() + 120
         self.page.evaluate('refresh()')
         self.assertEqual(self.page.evaluate('flowDate()'), self.state['date'])
-        self.assertTrue(overlay.is_visible())
-        self.assertEqual(overlay.get_attribute('data-flow'), 'weather')
+        self.assertFalse(overlay.is_visible())
+        self.assertTrue(self.page.locator('[data-summary-open]').is_visible())
         self.assertEqual(self.posts, [])
 
     def test_weather_two_minute_deadline_applies_to_manual_view(self):
@@ -632,11 +664,11 @@ class BrowserTests(unittest.TestCase):
         self.fail_state = True  # Freeze server clock responses while virtual time advances.
         self.page.clock.install(time=BASELINE - timedelta(hours=1))
         self.page.clock.pause_at(BASELINE)
-        self.page.evaluate('serverClockOffset=0;showMorningWeather(serverNow().getTime()+120000)')
+        self.page.evaluate('serverClockOffset=0;activatePage(0);openDaySummary()')
         overlay = self.page.locator('#flow-overlay')
         self.page.clock.fast_forward(119000)
         self.assertTrue(overlay.is_visible())
-        self.page.evaluate('showMorningWeather(morningWeatherExpires)')
+        self.page.evaluate('openHourlyWeather(hourlyWeatherExpires)')
         self.page.clock.fast_forward(1001)
         self.assertFalse(overlay.is_visible())
         self.assertEqual(self.active_page(), 'widgets')
@@ -768,14 +800,14 @@ class BrowserTests(unittest.TestCase):
                 self.assertLessEqual(overflow['x'], 1)
                 self.assertLessEqual(overflow['y'], 1)
                 self.page.screenshot(path=str(output / f'{width}x{height}-{kind}-welcome.png'))
-            self.page.evaluate('showMorningWeather(Date.now()+120000)')
+            self.page.evaluate('openHourlyWeather()')
             self.page.wait_for_timeout(650)
             overflow = self.page.locator('#flow-overlay').evaluate(
                 'e=>({x:e.scrollWidth-e.clientWidth,y:e.scrollHeight-e.clientHeight})')
             self.assertLessEqual(overflow['x'], 1)
             self.assertLessEqual(overflow['y'], 1)
             self.page.screenshot(path=str(output / f'{width}x{height}-weather-flow.png'))
-            self.page.evaluate('finishMorningWeather()')
+            self.page.evaluate('dismissWeather()')
 
     def test_layout_clock_fitting_and_screenshots(self):
         output = Path(os.environ.get('ROOM_CLOCK_SCREENSHOTS', '/tmp/room-clock-preview'))

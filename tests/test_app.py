@@ -235,6 +235,16 @@ class ClockTests(unittest.TestCase):
         self.assertAlmostEqual(state['server_now'], time.time(), delta=2)
         self.assertEqual(state['morning_weather_until'], saved['morning_weather_until'])
 
+    def test_automatic_morning_does_not_persist_a_weather_deadline(self):
+        self.app.MORNING_AUTOMATION = 'automation.morning'
+        with patch.object(self.app, 'ha', return_value={}) as ha:
+            response = self.client.post('/api/morning?automatic=true')
+        self.assertEqual(response.status_code, 200)
+        ha.assert_called_once()
+        self.assertTrue(self.app.load_state()['morning_done'])
+        self.assertEqual(response.json()['morning_weather_until'], 0)
+        self.assertEqual(self.client.get('/api/state').json()['morning_weather_until'], 0)
+
     def test_server_clock_is_sampled_after_delayed_integration(self):
         clock = [1000.0]
 

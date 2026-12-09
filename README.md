@@ -41,7 +41,7 @@ set +a
 .venv/bin/uvicorn app:app --host 127.0.0.1 --port 8780
 ```
 
-The configured timezone defaults to `America/New_York`; morning state follows the calendar day, while night state uses a noon-to-noon cycle. At Shuruq, tapping the morning greeting requests the routine, shows weather for up to two minutes (tap to dismiss), then opens widgets. A pending morning greeting requests the routine and dismisses at noon. At Isha iqama + 20 minutes, tapping the night greeting requests the routine, then returns to clock-only after acceptance. These are browser-driven prompts, not a background scheduler or a guarantee that Home Assistant finished a routine.
+The configured timezone defaults to `America/New_York`; morning state follows the calendar day, while night state uses a noon-to-noon cycle. Tapping the Shuruq greeting requests the morning routine and shows the weather widget beside the time for two minutes before returning to AI usage. Tap weather to expand it without restarting the timer. A pending morning greeting requests the routine and dismisses at noon. At Isha iqama + 20 minutes, tapping the night greeting requests the routine, then returns to clock-only after acceptance. These are browser-driven prompts, not a background scheduler or a guarantee that Home Assistant finished a routine.
 
 Keep the browser active. Screen wake lock requires a supported browser and secure localhost/HTTPS; the OS can still suspend it. **Controls are unauthenticated: use a trusted network only, not public Internet exposure.**
 Forwarded AI usage JSON must not include credentials, tokens, or other secrets.
