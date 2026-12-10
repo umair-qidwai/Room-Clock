@@ -52,6 +52,7 @@ class BrowserTests(unittest.TestCase):
         self.fixture_now = BASELINE
         self.page.clock.set_fixed_time(self.fixture_now)
         self.posts = []
+        self.health_reports = []
         self.state_requests = 0
         self.fail_posts = False
         self.fail_state = False
@@ -105,7 +106,10 @@ class BrowserTests(unittest.TestCase):
     def route(self, route):
         url = urlparse(route.request.url)
         path = url.path
-        if route.request.method == "POST":
+        if path == "/api/display-health" and route.request.method == "POST":
+            self.health_reports.append(route.request.post_data_json)
+            route.fulfill(json={"ok": True})
+        elif route.request.method == "POST":
             params = parse_qs(url.query)
             self.posts.append(path + ('?automatic=true' if params.get('automatic') == ['true'] else ''))
             if self.fail_posts:
@@ -137,7 +141,7 @@ class BrowserTests(unittest.TestCase):
                 {"datetime": (now + timedelta(hours=hour)).isoformat(), "temperature": 72-hour,
                  "condition": "clear", "precipitation_probability": hour * 5}
                 for hour in range(8)]})
-        elif path in ("/", "/oswald-clock.ttf", "/manifest.webmanifest", "/icon.svg"):
+        elif path in ("/", "/oswald-clock.ttf", "/manifest.webmanifest", "/icon.svg", "/display-health.js"):
             file = ROOT / "static" / ("index.html" if path == "/" else path[1:])
             route.fulfill(path=str(file))
         else:
@@ -171,6 +175,13 @@ class BrowserTests(unittest.TestCase):
         self.assertFalse(self.page.locator('[data-summary-open]').is_visible())
         self.assertFalse(self.page.locator('#flow-overlay').is_visible())
         self.assertEqual(self.posts, ['/api/morning?automatic=true'])
+
+    def test_watchdog_repairs_stale_digits_without_focus(self):
+        self.page.evaluate("document.querySelectorAll('.time-face').forEach(face => {face.dataset.value='9:59'; face.textContent='9:59';})")
+        self.page.wait_for_function("document.querySelector('#time .time-face').dataset.value === '10:00'", timeout=20000)  # up to 3 five-second checks; interval jitter can miss the 5 s mismatch bound once
+        self.page.wait_for_timeout(100)
+        self.assertTrue(any(report['event'] == 'recovered' for report in self.health_reports))
+        self.assertEqual(self.posts, [], 'Watchdog must not replay routines or light commands')
 
     def test_focus_repaints_clock_without_waiting_for_suspended_timer(self):
         result = self.page.evaluate("""() => {
@@ -588,7 +599,7 @@ class BrowserTests(unittest.TestCase):
         for width, height in [(845, 390), (640, 320), (390, 844)]:
             self.page.set_viewport_size({'width': width, 'height': height})
             clock = light.bounding_box()
-            self.assertEqual((clock['width'], clock['height']), (120, 54))
+            self.assertEqual((clock['width'], clock['height']), (120, 44))
             self.assertAlmostEqual(clock['x'] + clock['width'] / 2, width / 2, delta=0.5)
             for index in (1, 0):
                 self.page.evaluate('(i)=>{activatePage(i);fitTime()}', index)
@@ -606,6 +617,16 @@ class BrowserTests(unittest.TestCase):
             self.page.wait_for_function('(expected)=>pendingExpected===null && data.room.state===expected', arg=state)
             self.assertEqual(light.get_attribute('aria-pressed'), 'true' if state == 'on' else 'false')
         self.assertEqual(self.posts, ['/api/room/toggle', '/api/room/toggle'])
+
+    def test_page_height_follows_layout_viewport_not_dvh(self):
+        # Android Chrome's fullscreen web app can keep a stale 100dvh on existing
+        # elements after the window settles, pushing the Light lane off-screen
+        # so the digits grow behind the pill. Percent heights track the window.
+        html = (ROOT / 'static' / 'index.html').read_text()
+        self.assertNotIn('dvh', html)
+        self.page.set_viewport_size({'width': 823, 'height': 411})
+        heights = self.page.evaluate("[...document.querySelectorAll('#pages, .app')].map(e => e.getBoundingClientRect().height)")
+        self.assertEqual(set(heights), {411})
 
     def test_welcome_without_name_has_clean_punctuation(self):
         self.state['user_name'] = ''

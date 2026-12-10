@@ -48,6 +48,14 @@ Forwarded AI usage JSON must not include credentials, tokens, or other secrets.
 
 For Linux boot startup, see the supplied [systemd user service](systemd/room-clock.service). It assumes `~/Room-Clock`, loads the private env file above, and listens on localhost; adjust paths if needed.
 
+## Display freeze diagnostics
+
+The page includes a lightweight watchdog: every five seconds, while visible, it checks clock ticks, displayed digits, timer delays, and animation-frame callbacks. Persistent stale digits or delayed execution trigger the existing dashboard recovery (repaint and reset transient touch state), at most once per minute. Normal minute-boundary races and hidden pages do not trigger recovery. It does not reload the page, reset daily completion, or automatically retry uncertain control requests.
+
+Best-effort telemetry is sent to this server every 30 seconds and on lifecycle/error/recovery events. `GET /api/display-health` shows recent reports; a missing heartbeat means unknown/background/suspended, **not proof of a frozen screen**. Animation-frame callbacks and DOM values are signals, not verification that physical pixels updated. No external telemetry service is used. The bounded private log defaults to `~/.config/room-clock/display-health.jsonl` (override `ROOM_CLOCK_DIAGNOSTICS_FILE`); one rotated copy is retained. Reports contain clock/lifecycle/support flags and counters, not credentials, full URLs, or exception messages. Like the controls, this endpoint is for a trusted LAN only.
+
+After deploying, reload the phone's existing window once to load the watchdog. A fully suspended or wedged Chrome process cannot reliably execute its own watchdog; that still requires Android/browser diagnostics and an authorized external recovery mechanism.
+
 ## Tests
 
 Run from the repository root; Python and Node checks do not require Chrome:
@@ -57,6 +65,8 @@ Run from the repository root; Python and Node checks do not require Chrome:
 .venv/bin/python -m unittest discover -s tests -p test_app.py -v
 node tests/test_ui.js
 node tests/test_clock_recovery.js
+node tests/test_display_health.js
+.venv/bin/python -m unittest discover -s tests -p test_display_health.py -v
 node tests/test_frontend.js
 ```
 

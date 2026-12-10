@@ -15,6 +15,8 @@ from zoneinfo import ZoneInfo
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 
+from display_health import create_display_health_router
+
 ROOT = Path(__file__).resolve().parent
 STATE_FILE = ROOT / "interaction-state.json"
 STATIC = ROOT / "static"
@@ -34,6 +36,7 @@ TIMEZONE = ZoneInfo(os.environ.get("ROOM_CLOCK_TIMEZONE", "America/New_York"))
 STATE_LOCK = threading.Lock()
 log = logging.getLogger("room-clock")
 app = FastAPI(title="Room Clock")
+app.include_router(create_display_health_router(STATIC))
 
 def today():
     return datetime.now(TIMEZONE).date().isoformat()
