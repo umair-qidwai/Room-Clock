@@ -362,11 +362,11 @@ class BrowserTests(unittest.TestCase):
         self.assertIn('today', self.page.locator('#rail').inner_text().lower())
         self.assertEqual(self.active_page(), 'widgets')
         self.swipe('#rail', 100)
-        self.assertIn('AI usage', self.page.locator('#rail').inner_text())
+        self.assertIn('ai usage', self.page.locator('#rail').inner_text().lower())
         self.swipe('#rail', -15, slow=True)
-        self.assertIn('AI usage', self.page.locator('#rail').inner_text())
+        self.assertIn('ai usage', self.page.locator('#rail').inner_text().lower())
         self.swipe('#rail', -100, cancel=True)
-        self.assertIn('AI usage', self.page.locator('#rail').inner_text())
+        self.assertIn('ai usage', self.page.locator('#rail').inner_text().lower())
         self.swipe('#rail', -25, move=False)
         self.assertIn('today', self.page.locator('#rail').inner_text().lower())
         self.page.locator('.page:not([inert]) .clock-pane').dispatch_event('wheel', {'deltaY': 100})
@@ -474,10 +474,10 @@ class BrowserTests(unittest.TestCase):
 
     def test_default_ai_no_prayer_takeover_and_idle_during_drag(self):
         self.go_to_page('widgets')
-        self.assertIn('AI usage', self.page.locator('#rail').inner_text())
+        self.assertIn('ai usage', self.page.locator('#rail').inner_text().lower())
         self.state['isha_iqama']['state'] = '2099-01-01T20:00:00Z'
         self.page.evaluate('refresh()')
-        self.assertIn('AI usage', self.page.locator('#rail').inner_text())
+        self.assertIn('ai usage', self.page.locator('#rail').inner_text().lower())
         self.swipe('#rail', -100)
         self.page.evaluate('manualUntil=Date.now()-1')
         self.pointer('#rail', 'pointerdown', 180)
@@ -486,7 +486,7 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(self.page.locator('#rail .card').count(), 2)
         self.pointer('#rail', 'pointercancel', 100)
         self.page.wait_for_timeout(1500)
-        self.assertIn('AI usage', self.page.locator('#rail').inner_text())
+        self.assertIn('ai usage', self.page.locator('#rail').inner_text().lower())
         self.assertEqual(self.page.locator('#rail .card').count(), 1)
         self.assertEqual(self.posts, [])
 
