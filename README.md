@@ -48,6 +48,10 @@ Forwarded AI usage JSON must not include credentials, tokens, or other secrets.
 
 For Linux boot startup, see the supplied [systemd user service](systemd/room-clock.service). It assumes `~/Room-Clock`, loads the private env file above, and listens on localhost; adjust paths if needed.
 
+## Reconnect AI usage
+
+Room Clock displays usage from a separate monitor; it does not sign in to Codex or Claude. If the monitor reports that a provider needs to sign in, reconnect on the **monitor host**, not on the clock phone. For a CLI-based monitor, use [SSH sign-in for Claude or Codex](https://github.com/umair-qidwai/AI-Usage-Monitor#reconnect-a-cli-collector-over-ssh). No desktop or XQuartz is needed. Confirm the monitor has fresh usage data before relying on the clock's displayed percentages.
+
 ## Display freeze diagnostics
 
 The page includes a lightweight watchdog: every five seconds, while visible, it checks clock ticks, displayed digits, timer delays, and animation-frame callbacks. Persistent stale digits or delayed execution trigger the existing dashboard recovery (repaint and reset transient touch state), at most once per minute. Normal minute-boundary races and hidden pages do not trigger recovery. It does not reload the page, reset daily completion, or automatically retry uncertain control requests.
