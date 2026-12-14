@@ -57,4 +57,15 @@ context.data.weather_hourly.reverse();
 assert.equal(new Date(vm.runInContext('hourlyItems()[0].datetime', context)).getHours(), 14);
 context.serverNow = () => new Date('2026-10-11T23:30:00');
 assert.equal(vm.runInContext('hourlyItems().length', context), 0, 'Do not include tomorrow or elapsed hours');
+
+// The card and expanded view both use usageArc to paint the 5-hour and weekly rings.
+vm.runInContext(script.match(/function pct\(v\)\{[^}]+\}/)[0], context);
+vm.runInContext(script.slice(script.indexOf('function usageOk('), script.indexOf('function usageStat(')), context);
+for (const kind of ['codex', 'claude']) {
+  const arc = (value, status = 'ok') => vm.runInContext(`usageArc(${value}, {status: '${status}'}, 55, 5, '${kind}')`, context);
+  assert.match(arc(20), /class="usage-arc"[^>]*stroke-width="7" stroke="#f02a2a"/, `${kind}: low usage needs a straight red and thicker arc`);
+  assert.match(arc(21), new RegExp(`class="usage-arc"[^>]*stroke-width="5" stroke="${kind === 'claude' ? '#d08a6a' : '#c9d1d4'}"`));
+  assert.match(arc(null), /class="usage-arc"[^>]*stroke-width="5" stroke="#2c3335"/);
+  assert.match(arc(20, 'error'), /class="usage-arc"[^>]*stroke-width="5" stroke="#2c3335"/);
+}
 console.log('Frontend parsing and widget selection: PASS');
