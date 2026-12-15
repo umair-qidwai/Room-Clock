@@ -57,7 +57,7 @@ Checks run every 5 minutes. A grey ring usually means that sign-in expired: run 
 
 ## Android phone
 
-See [docs/android.md](docs/android.md) for running it on the phone itself with Termux, including start on boot and AI usage.
+See [docs/android.md](docs/android.md) for running it on the phone itself with Termux. Most of the setup can be done from your computer over SSH.
 
 ## More
 

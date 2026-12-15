@@ -6,9 +6,32 @@ Room Clock runs inside Termux on the phone and shows in Chrome on the same phone
 
 From [F-Droid](https://f-droid.org) (not the Play Store versions), install **Termux** and **Termux:Boot**. Open Termux:Boot once so Android lets it run at startup.
 
+## Optional: do the rest from your computer
+
+Typing on a phone is slow. Turn on SSH once in Termux, then run every remaining step from your computer:
+
+```sh
+pkg install -y openssh termux-services
+passwd    # pick a password for SSH
+whoami    # your username, e.g. u0_a263
+```
+
+Close Termux fully (type `exit`), reopen it, and run `sv-enable sshd`. SSH now stays on while Termux runs.
+
+Find the phone's IP in Android's Wi-Fi settings, then from your computer:
+
+```sh
+ssh-copy-id -p 8022 <username>@<phone-ip>   # optional: log in with your key
+ssh -p 8022 <username>@<phone-ip>
+```
+
+Step 3 also starts SSH on boot. AI usage sign-in (step 4) works over SSH too: use `ssh -t`, open the link it prints in any browser, and enter the code.
+
+Only the app installs, opening Termux:Boot, and adding Chrome to the home screen need the phone in your hand.
+
 ## 2. Install Room Clock
 
-In Termux:
+In Termux (or over SSH):
 
 ```sh
 pkg install -y python git rust termux-services
@@ -46,7 +69,7 @@ printf '#!/data/data/com.termux/files/usr/bin/sh\ntermux-wake-lock\n. $PREFIX/et
 chmod +x ~/.termux/boot/start-room-clock
 ```
 
-Restart Termux, then run `sv-enable room-clock`. Open `http://localhost:8780` in Chrome and use **Add to Home screen** for a full-screen app.
+If you haven't yet, close and reopen Termux once. Then run `sv-enable room-clock`. Open `http://localhost:8780` in Chrome and use **Add to Home screen** for a full-screen app.
 
 Restart after changing settings: `sv restart room-clock`.
 
