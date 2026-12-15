@@ -443,16 +443,31 @@ function finishWidgetDrag(e,cancel=false){
 }
 // Wheel and trackpad scrolling fire many events plus momentum. Act once per
 // gesture: step after enough vertical travel, then wait until the events stop.
+// A new swipe can start while the last one's momentum is still arriving, so a
+// sudden speed-up after the step also counts as a new gesture.
 function wheelStep(step){
-  let travel=0,done=false,quiet=0;
+  let travel=0,done=false,quiet=0,firedAt=0,recent=[];
   return e=>{
     if(e.ctrlKey||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;
     e.preventDefault();
-    clearTimeout(quiet);quiet=setTimeout(()=>{travel=0;done=false},200);
+    const dy=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?400:1),size=Math.abs(dy),now=performance.now();
+    const usual=recent.length?recent.reduce((a,b)=>a+b,0)/recent.length:0;
+    recent=[...recent.slice(-2),size];
+    clearTimeout(quiet);quiet=setTimeout(()=>{travel=0;done=false;recent=[]},120);
+    if(done&&now-firedAt>250&&size>=6&&size>usual*2){travel=0;done=false}
     if(done)return;
-    travel+=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?400:1);
-    if(Math.abs(travel)>=40){done=true;step(travel>0?1:-1)}
+    travel+=dy;
+    if(Math.abs(travel)>=40){done=true;firedAt=now;step(travel>0?1:-1)}
   };
+}
+// Wheel and arrow keys: a short synthetic swipe, so pages slide like a real one.
+function stepPage(pane,dir){
+  if(pageBusy||pageDrag||widgetBusy)return;
+  const at={pointerId:-1,currentTarget:pane,clientY:0,preventDefault(){}};
+  beginPageDrag(at);if(!pageDrag)return;
+  movePageDrag({...at,clientY:-dir*30});
+  pageDrag.neighbor.getBoundingClientRect();  // paint the start position before settling
+  finishPageDrag({...at,clientY:-dir*30});
 }
 // A page gesture starts only on a clock pane, never on a widget or light.
 const pages=Array.from(document.querySelectorAll('.page'));
@@ -535,18 +550,11 @@ document.querySelectorAll('.clock-pane').forEach(pane=>{
     finishPageDrag({pointerId:-9,clientY:t.clientY,preventDefault(){}},true);
   });
   // Mouse wheel / trackpad: one page per scroll gesture, same animation as a swipe.
-  pane.addEventListener('wheel',wheelStep(dir=>{
-    if(pageBusy||pageDrag||widgetBusy)return;
-    const start={pointerId:-1,currentTarget:pane,clientY:0};
-    beginPageDrag(start);
-    finishPageDrag({...start,clientY:-dir*pageDistance(),preventDefault(){}});
-  }),{passive:false});
+  pane.addEventListener('wheel',wheelStep(dir=>stepPage(pane,dir)),{passive:false});
   pane.addEventListener('keydown',e=>{
     if(!['ArrowUp','ArrowDown'].includes(e.key)||pageBusy||pageDrag)return;
     e.preventDefault();
-    const start={pointerId:-1,currentTarget:pane,clientY:0};
-    beginPageDrag(start);
-    finishPageDrag({...start,clientY:e.key==='ArrowUp'?-pageDistance():pageDistance(),preventDefault(){}});
+    stepPage(pane,e.key==='ArrowUp'?1:-1);
   });
 });
 let pendingExpected=null,lightError=false,lightErrorTimer;function showLightError(message){pendingExpected=null;lightError=true;clearTimeout(lightErrorTimer);lightErrorTimer=setTimeout(()=>{lightError=false;updateLight()},4000);updateLight();toast(message)}async function confirmLight(expected,started){

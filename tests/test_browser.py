@@ -382,7 +382,7 @@ class BrowserTests(unittest.TestCase):
     def test_wheel_and_trackpad_move_one_step_per_gesture(self):
         self.assertEqual(self.active_page(), 'clock')
         # A trackpad flick: many small events, then a long momentum tail.
-        flick = [4, 12, 30, 45, 40, 30, 22, 15, 10, 6, 4, 2, 1, 1] * 3
+        flick = [4, 12, 30, 45, 40, 30, 22, 15, 10, 8, 6, 5, 4, 3, 3, 2, 2, 2] + [1] * 30
         self.wheel_burst('.page:not([inert]) .clock-pane', flick)
         self.page.wait_for_timeout(450)
         self.assertEqual(self.active_page(), 'widgets')
@@ -405,6 +405,27 @@ class BrowserTests(unittest.TestCase):
         self.assertIn('ai usage', self.page.locator('#rail').inner_text().lower())
         self.assertEqual(self.page.locator('#rail .card').count(), 1)
         self.assertEqual(self.posts, [])
+
+    def test_new_swipe_during_momentum_still_steps(self):
+        self.go_to_page('widgets')
+        # Swipe, long momentum tail, then a second swipe with no pause in between.
+        tail = [40, 45, 35, 25, 18, 12, 9, 7, 5, 4, 3, 3, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+        second = [3, 9, 18, 28, 30, 20, 10]
+        self.wheel_burst('#rail', tail + second)
+        self.page.wait_for_timeout(450)
+        self.assertIn('ai usage', self.page.locator('#rail').inner_text().lower())
+        self.assertEqual(self.page.locator('#rail .card').count(), 1)
+
+    def test_wheel_page_change_slides(self):
+        self.assertEqual(self.active_page(), 'clock')
+        self.wheel_burst('.page:not([inert]) .clock-pane', [60])
+        self.page.wait_for_timeout(90)
+        y = self.page.locator('.page.clock-only').evaluate('e=>new DOMMatrix(getComputedStyle(e).transform).m42')
+        distance = self.page.evaluate('pageDistance()')
+        self.assertLess(y, -30)
+        self.assertGreater(y, -distance + 1)
+        self.page.wait_for_timeout(350)
+        self.assertEqual(self.active_page(), 'widgets')
 
     def test_day_summary_widget_opens_hourly_weather_and_dismisses_anywhere(self):
         self.page.evaluate('activatePage(0)')
