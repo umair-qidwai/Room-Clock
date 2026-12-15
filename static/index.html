@@ -441,6 +441,19 @@ function finishWidgetDrag(e,cancel=false){
     setTimeout(()=>{if(epoch===gestureEpoch)suppressWidgetClick=false},0);
   },250);
 }
+// Wheel and trackpad scrolling fire many events plus momentum. Act once per
+// gesture: step after enough vertical travel, then wait until the events stop.
+function wheelStep(step){
+  let travel=0,done=false,quiet=0;
+  return e=>{
+    if(e.ctrlKey||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;
+    e.preventDefault();
+    clearTimeout(quiet);quiet=setTimeout(()=>{travel=0;done=false},200);
+    if(done)return;
+    travel+=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?400:1);
+    if(Math.abs(travel)>=40){done=true;step(travel>0?1:-1)}
+  };
+}
 // A page gesture starts only on a clock pane, never on a widget or light.
 const pages=Array.from(document.querySelectorAll('.page'));
 let pageIndex=1,pageDrag=null,pageBusy=false,gestureEpoch=0;
@@ -521,6 +534,13 @@ document.querySelectorAll('.clock-pane').forEach(pane=>{
     const t=e.changedTouches[0]||{clientY:pageDrag.startY};
     finishPageDrag({pointerId:-9,clientY:t.clientY,preventDefault(){}},true);
   });
+  // Mouse wheel / trackpad: one page per scroll gesture, same animation as a swipe.
+  pane.addEventListener('wheel',wheelStep(dir=>{
+    if(pageBusy||pageDrag||widgetBusy)return;
+    const start={pointerId:-1,currentTarget:pane,clientY:0};
+    beginPageDrag(start);
+    finishPageDrag({...start,clientY:-dir*pageDistance(),preventDefault(){}});
+  }),{passive:false});
   pane.addEventListener('keydown',e=>{
     if(!['ArrowUp','ArrowDown'].includes(e.key)||pageBusy||pageDrag)return;
     e.preventDefault();
@@ -657,5 +677,5 @@ function beginWeatherGesture(event){if(!['weather','hourly','summary'].includes(
 function moveWeatherGesture(event){const g=weatherGesture;if(!g||g.id!==event.pointerId)return;const dx=event.clientX-g.x,dy=event.clientY-g.y;if(Math.hypot(dx,dy)>8)g.moved=true;if(g.mouse&&g.strip&&g.moved){if(event.isTrusted&&event.type==='pointermove')g.strip.setPointerCapture?.(event.pointerId);g.strip.scrollLeft=g.left-dx;event.preventDefault()}}
 function endWeatherGesture(event){if(!weatherGesture||weatherGesture.id!==event.pointerId)return;if(event.type==='pointercancel')weatherGesture.moved=true;else moveWeatherGesture(event)}
 function handleFlowContact(event){if(event.type==='pointerdown'&&event.pointerType==='mouse'&&event.button!==0)return;if(flowKind==='weather'||flowKind==='summary'||flowKind==='hourly'||flowKind==='usage'){if(event.type==='pointerdown'){beginWeatherGesture(event);return}if(event.type!=='click'&&event.type!=='keydown')return;event.preventDefault();event.stopPropagation();const moved=event.type==='click'&&weatherGesture?.moved;weatherGesture=null;if(!moved)dismissWeather()}else if(event.type!=='click')continueFlow()}
-$('#light').onclick=toggleLight;$('#flow-overlay').addEventListener('pointerdown',handleFlowContact);$('#flow-overlay').addEventListener('click',handleFlowContact);$('#flow-overlay').addEventListener('pointermove',moveWeatherGesture);$('#flow-overlay').addEventListener('pointerup',endWeatherGesture);$('#flow-overlay').addEventListener('pointercancel',endWeatherGesture);$('#flow-overlay').addEventListener('touchstart',event=>{if(!window.PointerEvent)handleFlowContact(event)},{passive:true});$('#flow-overlay').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();handleFlowContact(e)}});let widgetRail=$('#rail');widgetRail.addEventListener('pointerdown',beginWidgetDrag);widgetRail.addEventListener('pointermove',moveWidgetDrag);widgetRail.addEventListener('pointerup',finishWidgetDrag);widgetRail.addEventListener('pointercancel',e=>finishWidgetDrag(e,true));widgetRail.addEventListener('click',e=>{if(suppressWidgetClick){e.preventDefault();e.stopImmediatePropagation()}},true);let lastWheelAt=0;widgetRail.addEventListener('wheel',e=>{let now=Date.now();if(Math.abs(e.deltaY)>8&&now-lastWheelAt>380){lastWheelAt=now;setManual(e.deltaY>0?1:-1)}},{passive:true});safeClock();document.fonts.ready.then(fitTime);addEventListener('resize',()=>{fitTime();if(flowKind==='hourly')openHourlyWeather(hourlyWeatherExpires);else if(flowKind==='usage')openUsageDetails(hourlyWeatherExpires)});render();refresh();function alignedTick(){setTimeout(()=>{safeClock();alignedTick()},1000-Date.now()%1000)}alignedTick();setInterval(refresh,1000);setInterval(()=>{if(!widgetBusy&&!drag&&!pageBusy&&!pageDrag&&Date.now()>manualUntil&&manualIndex!=null){manualIndex=null;render()}},1000);
+$('#light').onclick=toggleLight;$('#flow-overlay').addEventListener('pointerdown',handleFlowContact);$('#flow-overlay').addEventListener('click',handleFlowContact);$('#flow-overlay').addEventListener('pointermove',moveWeatherGesture);$('#flow-overlay').addEventListener('pointerup',endWeatherGesture);$('#flow-overlay').addEventListener('pointercancel',endWeatherGesture);$('#flow-overlay').addEventListener('touchstart',event=>{if(!window.PointerEvent)handleFlowContact(event)},{passive:true});$('#flow-overlay').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();handleFlowContact(e)}});let widgetRail=$('#rail');widgetRail.addEventListener('pointerdown',beginWidgetDrag);widgetRail.addEventListener('pointermove',moveWidgetDrag);widgetRail.addEventListener('pointerup',finishWidgetDrag);widgetRail.addEventListener('pointercancel',e=>finishWidgetDrag(e,true));widgetRail.addEventListener('click',e=>{if(suppressWidgetClick){e.preventDefault();e.stopImmediatePropagation()}},true);widgetRail.addEventListener('wheel',wheelStep(setManual),{passive:false});safeClock();document.fonts.ready.then(fitTime);addEventListener('resize',()=>{fitTime();if(flowKind==='hourly')openHourlyWeather(hourlyWeatherExpires);else if(flowKind==='usage')openUsageDetails(hourlyWeatherExpires)});render();refresh();function alignedTick(){setTimeout(()=>{safeClock();alignedTick()},1000-Date.now()%1000)}alignedTick();setInterval(refresh,1000);setInterval(()=>{if(!widgetBusy&&!drag&&!pageBusy&&!pageDrag&&Date.now()>manualUntil&&manualIndex!=null){manualIndex=null;render()}},1000);
 </script><script src="/display-health.js" defer></script></body></html>

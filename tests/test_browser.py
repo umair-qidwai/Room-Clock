@@ -369,10 +369,40 @@ class BrowserTests(unittest.TestCase):
         self.assertIn('ai usage', self.page.locator('#rail').inner_text().lower())
         self.swipe('#rail', -25, move=False)
         self.assertIn('today', self.page.locator('#rail').inner_text().lower())
-        self.page.locator('.page:not([inert]) .clock-pane').dispatch_event('wheel', {'deltaY': 100})
-        self.page.wait_for_timeout(400)
+        self.assertEqual(self.page.locator('#rail .card').count(), 1)
+        self.assertEqual(self.posts, [])
+
+    def wheel_burst(self, selector, deltas, gap=16):
+        self.page.locator(selector).evaluate(
+            '(el, [deltas, gap]) => new Promise(done => { let i = 0; const next = () => {'
+            ' if (i >= deltas.length) return done();'
+            ' el.dispatchEvent(new WheelEvent("wheel", {deltaY: deltas[i++], bubbles: true, cancelable: true}));'
+            ' setTimeout(next, gap); }; next(); })', [deltas, gap])
+
+    def test_wheel_and_trackpad_move_one_step_per_gesture(self):
+        self.assertEqual(self.active_page(), 'clock')
+        # A trackpad flick: many small events, then a long momentum tail.
+        flick = [4, 12, 30, 45, 40, 30, 22, 15, 10, 6, 4, 2, 1, 1] * 3
+        self.wheel_burst('.page:not([inert]) .clock-pane', flick)
+        self.page.wait_for_timeout(450)
+        self.assertEqual(self.active_page(), 'widgets')
+        self.wheel_burst('.page:not([inert]) .clock-pane', [-100])
+        self.page.wait_for_timeout(450)
+        self.assertEqual(self.active_page(), 'clock')
+        self.page.wait_for_timeout(250)
+        self.wheel_burst('.page:not([inert]) .clock-pane', [3, 3])  # tiny nudge: no change
+        self.page.wait_for_timeout(450)
+        self.assertEqual(self.active_page(), 'clock')
+        self.go_to_page('widgets')
+        self.assertIn('ai usage', self.page.locator('#rail').inner_text().lower())
+        self.wheel_burst('#rail', flick)
+        self.page.wait_for_timeout(450)
         self.assertIn('today', self.page.locator('#rail').inner_text().lower())
         self.assertEqual(self.active_page(), 'widgets')
+        self.page.wait_for_timeout(250)
+        self.wheel_burst('#rail', [-100])  # a mouse-wheel notch the other way
+        self.page.wait_for_timeout(450)
+        self.assertIn('ai usage', self.page.locator('#rail').inner_text().lower())
         self.assertEqual(self.page.locator('#rail .card').count(), 1)
         self.assertEqual(self.posts, [])
 
