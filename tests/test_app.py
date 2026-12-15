@@ -395,6 +395,23 @@ class ClockTests(unittest.TestCase):
             self.assertEqual(self.app.ai_usage(), {'codex': {}, 'claude': {}})
             self.assertEqual(get.call_args.args[0], 'http://localhost:8765/api/usage')
 
+    def test_usage_endpoint_is_absent_when_unconfigured(self):
+        self.assertEqual(self.client.get('/api/usage').status_code, 404)
+        self.assertEqual(self.client.get('/api/usage/health').status_code, 404)
+
+    def test_builtin_usage_is_served_to_dashboard_and_home_assistant(self):
+        import usage_monitor
+        monitor = usage_monitor.UsageMonitor(Path(self.tmp.name) / 'usage.json', ('codex',))
+        with monitor.lock:
+            monitor.state['codex']['five_hour_remaining'] = 42.0
+        self.app.USAGE = monitor
+        self.assertEqual(self.client.get('/api/usage').json()['codex']['five_hour_remaining'], 42.0)
+        self.assertEqual(self.client.get('/api/state').json()['usage']['codex']['five_hour_remaining'], 42.0)
+        self.assertEqual(self.client.get('/api/usage/health').json()['codex']['status'], 'starting')
+
+    def test_builtin_collector_is_opt_in(self):
+        self.assertIsNone(self.app.USAGE)
+
     def test_upstream_errors_do_not_expose_details(self):
         with patch.object(self.app, 'ai_usage', side_effect=RuntimeError('private-provider-detail')):
             response = self.client.get('/api/state')

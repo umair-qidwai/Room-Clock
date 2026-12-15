@@ -7,6 +7,7 @@ import threading
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
 from datetime import date, datetime, time as wall_time, timedelta
 from pathlib import Path
 from urllib.error import HTTPError
@@ -16,6 +17,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 
 from display_health import create_display_health_router
+import usage_monitor
 
 ROOT = Path(__file__).resolve().parent
 STATE_FILE = ROOT / "interaction-state.json"
@@ -35,7 +37,18 @@ NIGHT_AUTOMATION = os.environ.get("NIGHT_AUTOMATION_ENTITY", "")
 TIMEZONE = ZoneInfo(os.environ.get("ROOM_CLOCK_TIMEZONE", "America/New_York"))
 STATE_LOCK = threading.Lock()
 log = logging.getLogger("room-clock")
-app = FastAPI(title="Room Clock")
+# Built-in collector (AI_USAGE_LOCAL=1); AI_USAGE_URL still works for a separate monitor.
+USAGE = None if AI_URL else usage_monitor.from_env()
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    if USAGE:
+        USAGE.start()
+    yield
+
+
+app = FastAPI(title="Room Clock", lifespan=lifespan)
 app.include_router(create_display_health_router(STATIC))
 
 def today():
@@ -154,8 +167,21 @@ def schedule_state(entity, day):
     return {**entity, "state": occurrence.isoformat()}
 
 def ai_usage():
+    if USAGE: return USAGE.snapshot()
     if not AI_URL: return {}
     with urllib.request.urlopen(AI_URL + "/api/usage", timeout=5) as r: return json.loads(r.read())
+
+@app.get("/api/usage")
+def usage_data():
+    # Same contract as the standalone monitor, so Home Assistant REST sensors can read it.
+    if not USAGE and not AI_URL: raise HTTPException(404, "AI usage is not configured")
+    try: return ai_usage()
+    except Exception as exc: raise HTTPException(502, "AI usage unavailable") from exc
+
+@app.get("/api/usage/health")
+def usage_health():
+    if not USAGE: raise HTTPException(404, "Built-in AI usage collector is not enabled")
+    return USAGE.health()
 def weather_forecast(forecast_type="daily"):
     if not ENTITIES["weather"]: return []
     try: response = ha("/api/services/weather/get_forecasts?return_response", "POST", {"entity_id": ENTITIES["weather"], "type": forecast_type})

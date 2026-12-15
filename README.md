@@ -32,7 +32,7 @@ cp .env.example "$HOME/.config/room-clock/env"
 chmod 600 "$HOME/.config/room-clock/env"
 ```
 
-See [.env.example](.env.example) for optional Home Assistant entities, a separate compatible AI usage monitor, greetings, and timezone settings. Blank integrations stay disabled. The app reads process environment variables, **not `.env` files automatically**. Source only your own trusted file before starting:
+See [.env.example](.env.example) for optional Home Assistant entities, AI usage, greetings, and timezone settings. Blank integrations stay disabled. The app reads process environment variables, **not `.env` files automatically**. Source only your own trusted file before starting:
 
 ```sh
 set -a
@@ -48,9 +48,27 @@ Forwarded AI usage JSON must not include credentials, tokens, or other secrets.
 
 For Linux boot startup, see the supplied [systemd user service](systemd/room-clock.service). It assumes `~/Room-Clock`, loads the private env file above, and listens on localhost; adjust paths if needed.
 
-## Reconnect AI usage
+## AI usage rings (optional)
 
-Room Clock displays usage from a separate monitor; it does not sign in to Codex or Claude. If the monitor reports that a provider needs to sign in, reconnect on the **monitor host**, not on the clock phone. For a CLI-based monitor, use [SSH sign-in for Claude or Codex](https://github.com/umair-qidwai/AI-Usage-Monitor#reconnect-a-cli-collector-over-ssh). No desktop or XQuartz is needed. Confirm the monitor has fresh usage data before relying on the clock's displayed percentages.
+Shows how much of your ChatGPT/Codex and Claude **subscription** limits are left (5 hour and weekly). It uses each provider's official command-line sign-in, not API keys, and never runs a model.
+
+1. Install the CLI for each provider you use: [Codex](https://github.com/openai/codex) and [Claude Code](https://docs.anthropic.com/en/docs/claude-code/setup).
+2. Sign in once, as the same user that runs Room Clock:
+
+   ```sh
+   codex login --device-auth
+   claude auth login
+   ```
+
+3. Add to your env file and restart: `AI_USAGE_LOCAL=1`. Use `AI_USAGE_PROVIDERS=codex` (or `claude`) if you only have one.
+
+Room Clock checks each provider every 5 minutes, backs off when a provider refuses, and keeps the last good values in `~/.config/room-clock/ai-usage-state.json`. `GET /api/usage` returns the same numbers (handy for Home Assistant REST sensors) and `GET /api/usage/health` shows each provider's status. If a ring turns grey and health says `needs_login`, run that provider's sign-in command again on the clock device.
+
+The Claude reading uses an undocumented subscription usage endpoint (also used by open-source quota apps). It may change or be refused.
+
+**Android (Termux):** `pkg install codex` works directly. Claude Code has no Android build; install `glibc-repo` then `glibc-runner`, download the `linux-arm64` Claude binary, and set `CLAUDE_CMD="grun /path/to/claude"`.
+
+Already run a separate monitor with the same `/api/usage` format? Set `AI_USAGE_URL` instead; it takes priority over `AI_USAGE_LOCAL`.
 
 ## Display freeze diagnostics
 
